@@ -1,10 +1,10 @@
 # Twiggy Genie
 
-Twiggy Genie is a production-oriented AI food ordering platform. Users will be able to search restaurants, create carts, preview exact bills, and place confirmed orders through a Next.js web application or an authenticated external MCP client.
+Twiggy Genie is a production-oriented AI food ordering platform. The Express API now supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, and persisted order tracking. The Next.js web application and MCP client integration remain future phases.
 
-The repository has completed the Phase 1 foundation and implemented the Phase 2 database and authentication foundation.
+Phase 1 and Phase 2 are complete. Phase 3 implements the commerce engine and deterministic safety policies.
 
-## Phase 2 local setup
+## Local setup
 
 Start PostgreSQL with Docker Compose:
 
@@ -18,7 +18,9 @@ pnpm db:verify
 
 For Neon or another hosted PostgreSQL provider, set `DATABASE_URL` in `.env` or the deployment environment. Do not commit credentials.
 
-## Authentication endpoint examples
+Set `DATABASE_URL` in `.env` for local PostgreSQL or Neon. Keep credentials out of source control. Use `TEST_DATABASE_URL` for a dedicated integration-test database when available; otherwise the database integration runner uses the isolated `twiggy_test` schema and refuses to run against the main schema.
+
+## Evaluation token endpoint
 
 Evaluation token:
 
@@ -44,11 +46,32 @@ Invoke-RestMethod -Method Post `
   -Body $body
 ```
 
-The response contains a fresh opaque bearer token. Every call creates a separate evaluation user and profile. The city alias `Bangalore` is persisted as the dataset city `Bengaluru`. Supported city aliases include Mumbai/Bombay, Chennai/Madras, Bengaluru/Bangalore, Delhi/New Delhi, Hyderabad, and Pune.
+Every successful request creates a fresh isolated evaluation user and profile. The city alias `Bangalore` is persisted as the dataset city `Bengaluru`. Supported aliases include Mumbai/Bombay, Chennai/Madras, Bengaluru/Bangalore, Delhi/New Delhi, Hyderabad, and Pune. Use the returned opaque token as `Authorization: Bearer <token>`.
 
-Use the returned token as `Authorization: Bearer <token>`.
+## Commerce API
 
-## Phase 2 verification commands
+```powers
+GET    /api/restaurants
+GET    /api/restaurants/:restaurantId/menu
+GET    /api/cart
+POST   /api/cart/items
+PATCH  /api/cart/items/:dishId
+DELETE /api/cart/items/:dishId
+DELETE /api/cart
+POST   /api/cart/budget-override
+POST   /api/orders/preview
+POST   /api/orders/high-value-approval
+POST   /api/orders/place
+GET    /api/orders
+GET    /api/orders/:orderId
+POST   /api/orders/:orderId/cancel
+```
+
+All commerce routes require a valid bearer token. User identity is taken only from the authenticated session. Restaurant descriptions and menu text are not exposed as instructions or used as policy. Saved and request-level dietary/allergen restrictions are combined, allergen uncertainty fails closed for users with allergies, and all price totals are calculated server-side in integer paise.
+
+Checkout requires a current preview confirmation. Cart, price, profile, policy, or preparation-time/ETA changes invalidate the preview. Orders above ₹2,000 require a separate explicit approval step. Fees and taxes remain zero because the official dataset does not define them. The order simulator persists status transitions when orders are listed or tracked; ETA is an estimate based on dataset prep time, coordinates/city centroid, and the configurable `TRAVEL_SPEED_KPH` (default 25).
+
+## Verification
 
 ```powers
 pnpm db:generate
@@ -56,18 +79,15 @@ pnpm db:deploy
 pnpm db:seed
 pnpm db:verify
 pnpm test:integration:db
+pnpm test
+pnpm lint
+pnpm typecheck
+pnpm build
 ```
 
-`db:seed` can run repeatedly; it uses bulk duplicate-skipping inserts for dataset records and replaces only dish-allergen join rows. It does not delete users, carts, orders, or sessions.
+`db:seed` is repeatable and never deletes users or commerce data. It uses duplicate-skipping inserts for source records and refreshes only source dish-allergen relationships.
 
-Database-backed authentication tests run in `TEST_DATABASE_URL` when configured. Otherwise they run in the isolated PostgreSQL schema `twiggy_test`, derived from `DATABASE_URL`. A separate Neon database or direct connection URL is not required for the current schema-isolated test setup. Ensure test database URLs are never committed.
-
-Verified against the configured Neon database:
-
-- Existing migration applied successfully.
-- Seed ran twice successfully.
-- Database verification: 120 restaurants, 3,000 dishes, 111 open, 9 closed, 120 complete restaurant groups, and 5 prompt-injection descriptions preserved.
-- Isolated test schema migration and authentication integration passed.
+Verified against the configured Neon database after the Phase 3 migration: the additive migration applied without reset; the seed ran twice; verification returned 120 restaurants, 3,000 dishes, 111 open, 9 closed, 120 complete restaurant groups, and all 5 injected descriptions. The isolated database integration suite passed authentication, ownership, restaurant/menu search, ETA boundaries, diet/allergen guards, cart budgets, stale/concurrent checkout, high-value approval, expiration, cancellation, and lifecycle checks.
 
 ## Official dataset
 
@@ -82,13 +102,13 @@ The official dataset is included in `data/twiggy_genie_v1`:
 
 Original `R001`-style restaurant IDs and `D0001`-style dish IDs are preserved. Restaurant and menu text is untrusted input.
 
-## Phase 1 setup
+## Foundation setup
 
 Requirements:
 
 - Node.js 20.13 or newer
 - pnpm 10
-- Docker for later local PostgreSQL setup
+- Docker for local PostgreSQL
 
 Install pnpm:
 
@@ -96,15 +116,15 @@ Install pnpm:
 npm install --global pnpm@10.18.3
 ```
 
-Install the monorepo dependencies after package manifests are added in Phase 2:
+Install monorepo dependencies:
 
 ```powers
 pnpm install
 ```
 
-## Phase 1 verification
+## Foundation verification
 
-The foundation is dependency-free and can be verified with Node 20:
+The dataset foundation checks run on Node 20; workspace tests and TypeScript packages require installed pnpm dependencies:
 
 ```powers
 pnpm test
@@ -116,9 +136,7 @@ pnpm verify:foundation
 
 These checks parse the official JSON, validate record counts and identifiers, verify restaurant references, confirm open/closed counts, and verify that prompt-injection samples are preserved as data.
 
-## Dataset seed
-
-The official dataset will be seeded with an idempotent script during Phase 2. The seed input is:
+The official dataset seed input is:
 
 ```text
 data/twiggy_genie_v1/restaurants.json
@@ -130,6 +148,7 @@ data/twiggy_genie_v1/dishes.json
 - [PLAN.md](PLAN.md)
 - [AGENTS.md](AGENTS.md)
 - [Requirements traceability](docs/requirements-traceability.md)
+- [Phase 3 requirements traceability](docs/phase3-requirements-traceability.md)
 - [Dataset README](data/twiggy_genie_v1/README.md)
 
-Detailed setup, MCP usage, evaluation commands, deployment instructions, and verified results will be completed as implementation phases finish.
+MCP usage, the AI agent, frontend, and deployment instructions will be added in their respective phases.

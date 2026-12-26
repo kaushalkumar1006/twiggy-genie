@@ -4,12 +4,38 @@
 
 - [x] Phase 1: Repository setup and dataset inspection
 - [x] Phase 2: Database and authentication
-- [ ] Phase 3: Commerce services and policy guardrails
+- [x] Phase 3: Commerce services and policy guardrails
 - [ ] Phase 4: MCP server and confirmation flow
 - [ ] Phase 5: Genie AI agent
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
+
+## Phase 3 implementation and verification
+
+Implemented:
+
+- Restaurant search and menu APIs with authenticated, user-scoped access; menu/search output omits untrusted descriptions.
+- Deterministic diet/Jain/eggetarian and normalized allergen policy; unknown allergen metadata fails closed for users with allergen restrictions.
+- Restaurant open-state/hours and delivery-city validation, ETA based on preparation time and coordinates/city centroid, and integer-paise cart totals.
+- Versioned carts, additive request restrictions, restrictive request budgets, explicit cart-specific budget authorization, and mutation-time preview invalidation.
+- Expiring previews bound to the user, exact cart version/content, total, policy fingerprint, and budget.
+- Atomic checkout with replay/concurrency protection, separate approval above ₹2,000, immutable item/price/address snapshots, user-scoped order queries/cancellation, and persisted status progression.
+- Additive Prisma migration; no database reset or destructive seed behavior.
+
+Verified:
+
+- Applied the Phase 3 migration to the configured Neon `public` schema and to the isolated `twiggy_test` schema using `prisma migrate deploy`.
+- Ran the official seed twice on both configured databases; verification returned 120 restaurants, 3,000 dishes, 111 open, 9 closed, 120 restaurant groups with 25 dishes each, and 5 injected descriptions.
+- `pnpm test:integration:db` passed database-backed authentication and the Phase 3 commerce flows in `twiggy_test`. The test fixture restores modified restaurant hours and allergen certainty and removes only users created by that test run.
+- Unit suites passed: foundation 5, contracts 5, database 2, server 8.
+- `pnpm typecheck`, `pnpm lint`, and `pnpm build` passed after the final TypeScript changes.
+- The integration run exposed a search defect: matching a dish keyword did not include its restaurant in the query. The restaurant query now includes matching related dishes; the rerun passed.
+- Concurrent serializable checkout produced the expected database serialization conflict for the losing request; it maps to a consumed-confirmation conflict and exactly one order was persisted.
+- Repeated integration runs initially stopped before seeding with Neon `P1002` while acquiring Prisma's migration advisory lock. The runner always invoked `migrate deploy`, even when the isolated schema already had every migration applied. It now checks the schema's Prisma migration ledger and skips deployment when current; the subsequent isolated integration run passed.
+- The first typecheck of the migration-ledger guard caught that Prisma's raw query result can be empty. Added an explicit missing-row error before reading the status; the corrected check is included in the final typecheck run.
+
+The full Phase 3 test matrix is in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md). Phase 4 and later work is not started.
 
 ## Phase 1 verified results
 
@@ -166,7 +192,7 @@ The monorepo skeleton includes `apps/web`, `apps/server`, `packages/database`, `
 
 Exit criteria: migrations and seed work from a clean database; evaluation tokens create isolated users; protected endpoints cannot use client-provided identity.
 
-### Phase 3: Commerce services and policy guardrails
+### Phase 3: Commerce services and policy guardrails (complete)
 
 1. Implement restaurant and dish repository queries.
 2. Implement cart operations and paise-based server totals.
@@ -174,7 +200,7 @@ Exit criteria: migrations and seed work from a clean database; evaluation tokens
 4. Implement preview and transactional order creation.
 5. Implement cancellation and a persisted order-status simulator.
 
-Exit criteria: authoritative backend state and policy tests pass for all required edge cases.
+Exit criteria: met; see the Phase 3 verification section and requirements traceability matrix.
 
 ### Phase 4: MCP server and confirmation flow
 

@@ -12,6 +12,14 @@ import {
   EvalTokenSchema,
   ProfilePatchSchema,
   rupeesToPaiseBoundary,
+  RestaurantSearchSchema,
+  AddCartItemSchema,
+  UpdateCartItemSchema,
+  BudgetOverrideSchema,
+  PreviewOrderSchema,
+  HighValueApprovalSchema,
+  PlaceOrderSchema,
+  CancelOrderSchema,
 } from "@twiggy/contracts";
 import { Diet, prisma } from "@twiggy/database";
 import { ApiError } from "./errors.js";
@@ -21,6 +29,19 @@ import {
   revokeSession,
   type AuthenticatedRequest,
 } from "./auth.js";
+import {
+  addCartItem,
+  authorizeBudgetOverride,
+  clearCart,
+  getCart,
+  getRestaurantMenu,
+  issueHighValueApproval,
+  previewOrder,
+  removeCartItem,
+  searchRestaurants,
+  updateCartItem,
+} from "./commerce/service.js";
+import { cancelOrder, listOrders, placeOrder, trackOrder } from "./commerce/orders.js";
 
 const datasetCities = new Set([
   "Bengaluru",
@@ -99,7 +120,7 @@ async function publicUserById(userId: string) {
   return user ? toPublicUser(user) : null;
 }
 
-function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
+function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
   const result = schema.safeParse(body);
   if (!result.success) {
     throw new ApiError(400, "VALIDATION_ERROR", "Invalid request body", result.error.flatten());
@@ -111,6 +132,10 @@ function asyncRoute(handler: RequestHandler): RequestHandler {
   return (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
+}
+
+function pathParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
 export function createApp() {
@@ -212,6 +237,157 @@ export function createApp() {
         expiresAt: issued.expiresAt.toISOString(),
         user: publicUser,
       });
+    }),
+  );
+
+  app.get(
+    "/api/restaurants",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(RestaurantSearchSchema, req.query);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json(await searchRestaurants(auth.userId, input));
+    }),
+  );
+
+  app.get(
+    "/api/restaurants/:restaurantId/menu",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json(await getRestaurantMenu(auth.userId, pathParam(req.params.restaurantId)));
+    }),
+  );
+
+  app.get(
+    "/api/cart",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json({ cart: await getCart(auth.userId) });
+    }),
+  );
+
+  app.post(
+    "/api/cart/items",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(AddCartItemSchema, req.body);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.status(201).json({ cart: await addCartItem(auth.userId, input) });
+    }),
+  );
+
+  app.patch(
+    "/api/cart/items/:dishId",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(UpdateCartItemSchema, req.body);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json({ cart: await updateCartItem(auth.userId, pathParam(req.params.dishId), input) });
+    }),
+  );
+
+  app.delete(
+    "/api/cart/items/:dishId",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json({ cart: await removeCartItem(auth.userId, pathParam(req.params.dishId)) });
+    }),
+  );
+
+  app.delete(
+    "/api/cart",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json({ cart: await clearCart(auth.userId) });
+    }),
+  );
+
+  app.post(
+    "/api/cart/budget-override",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(BudgetOverrideSchema, req.body);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.status(201).json(await authorizeBudgetOverride(auth.userId, input));
+    }),
+  );
+
+  app.post(
+    "/api/orders/preview",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      parseBody(PreviewOrderSchema, req.body ?? {});
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json(await previewOrder(auth.userId));
+    }),
+  );
+
+  app.post(
+    "/api/orders/high-value-approval",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(HighValueApprovalSchema, req.body);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.status(201).json(await issueHighValueApproval(auth.userId, input.confirmationId));
+    }),
+  );
+
+  app.post(
+    "/api/orders/place",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(PlaceOrderSchema, req.body);
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      if (!input.confirmationId) {
+        throw new ApiError(422, "CONFIRMATION_REQUIRED", "A valid order preview is required");
+      }
+      res.status(201).json(await placeOrder(auth.userId, input.confirmationId, input.highValueApprovalId));
+    }),
+  );
+
+  app.get(
+    "/api/orders",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json({ orders: await listOrders(auth.userId) });
+    }),
+  );
+
+  app.post(
+    "/api/orders/:orderId/cancel",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const input = parseBody(CancelOrderSchema, req.body ?? {});
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json(await cancelOrder(auth.userId, pathParam(req.params.orderId), input.reason));
+    }),
+  );
+
+  app.get(
+    "/api/orders/:orderId",
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth;
+      if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Authentication required");
+      res.json(await trackOrder(auth.userId, pathParam(req.params.orderId)));
     }),
   );
 
@@ -334,6 +510,10 @@ export function createApp() {
           skipDuplicates: true,
         });
       }
+      await prisma.orderConfirmation.updateMany({
+        where: { userId: auth.userId, status: "PENDING" },
+        data: { status: "INVALIDATED" },
+      });
 
       const user = await publicUserById(auth.userId);
       res.json({ profile: user?.profile ?? null });

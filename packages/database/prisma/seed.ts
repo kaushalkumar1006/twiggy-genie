@@ -119,7 +119,9 @@ async function main() {
     skipDuplicates: true,
   });
 
-  await prisma.dishAllergen.deleteMany({});
+  await prisma.dishAllergen.deleteMany({
+    where: { dishId: { in: dishes.map((dish) => dish.id) } },
+  });
   await prisma.dishAllergen.createMany({
     data: dishes.flatMap((dish) =>
       [...new Set(dish.allergens.map(normalizeAllergen))].map((allergenId) => ({
@@ -129,6 +131,13 @@ async function main() {
     ),
     skipDuplicates: true,
   });
+
+  for (let offset = 0; offset < dishes.length; offset += 500) {
+    await prisma.dish.updateMany({
+      where: { id: { in: dishes.slice(offset, offset + 500).map((dish) => dish.id) } },
+      data: { allergenInfoKnown: true },
+    });
+  }
 
   console.log(`Seeded ${restaurants.length} restaurants and ${dishes.length} dishes.`);
 }

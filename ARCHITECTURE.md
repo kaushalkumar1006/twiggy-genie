@@ -1,45 +1,54 @@
 # Twiggy Genie Architecture
 
-## Current Phase 2 boundaries
+## Current implementation boundary
 
-The repository is organized as a TypeScript pnpm monorepo:
+The repository is a strict TypeScript pnpm monorepo:
 
-- `apps/server`: Express HTTP API and future MCP endpoint.
-- `packages/database`: Prisma schema, migrations, seed, and database verification.
-- `packages/contracts`: Zod request and response contracts.
+- `apps/server`: Express authentication, profile, restaurant, cart, and order APIs.
+- `packages/contracts`: shared Zod input validation.
+- `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: reserved for the future Next.js frontend.
 
-## Database design
+Phase 3 is implemented. MCP transport, an AI agent, and frontend flows remain out of scope until their respective phases.
 
-Prisma is the single database client for PostgreSQL and Neon. Restaurant and dish IDs are preserved from the official dataset. Monetary values are stored as integer paise.
+## Data and ownership model
 
-Core ownership relationships are:
+Restaurant and dish primary keys preserve official source IDs. Monetary values use integer paise. Dish allergens are normalized through `Allergen` and `DishAllergen`; profile allergens use `UserProfileAllergen`. `Dish.allergenInfoKnown` distinguishes an explicitly empty allergen list from unknown information.
 
-- `User` owns profiles, auth sessions, carts, confirmations, orders, and chat sessions.
-- `UserProfile` owns normalized allergen relationships.
-- `Restaurant` owns dishes and can be associated with carts and orders.
-- `Cart` belongs to one user and has a version field for future confirmation invalidation.
-- `OrderConfirmation` is intended to bind a preview to user, cart, cart version, exact content hash, total, and expiry.
-- `OrderStatusEvent` records the future order lifecycle.
+Each user owns their profile, sessions, carts, confirmations, approvals, and orders through database foreign keys. An active-cart partial unique index prevents multiple active carts per user. User-facing database queries scope reads and mutations to the verified session's `userId`; request bodies cannot supply the authenticated identity.
 
-## Authentication lifecycle
+## Authentication and evaluation profiles
 
-Passwords are hashed with bcrypt. Bearer tokens are cryptographically random opaque tokens. Only an HMAC-SHA256 token hash is stored in `AuthSession`; the raw token exists only in the API response and caller.
+Passwords are bcrypt-hashed. Bearer tokens are cryptographically random opaque values; only an HMAC-SHA256 token hash is stored in `AuthSession`. Sessions support expiration and revocation. The `/api/eval/token` endpoint creates a new evaluation user, profile, and session for each valid request.
 
-Every request derives user identity from the verified `AuthSession`. The API never accepts a user ID as a substitute for authentication.
+City aliases are normalized to actual dataset cities. API budget values are accepted in rupees and converted at the boundary to integer paise. Allergen names are canonicalized before persistence and policy checks.
 
-Sessions have expiry and revocation timestamps. Logout updates the matching session as revoked.
+## Deterministic commerce policy
 
-## Evaluation isolation
+`apps/server/src/commerce/policy.ts` applies the exact `veg`, `jain`, `eggetarian`, and `nonveg` profile contracts using the source `veg_type` and `jain_friendly` fields. Saved restrictions are never weakened by request-level restrictions. Allergen exclusions are additive; unknown allergen data fails closed when the user has any allergen exclusion.
 
-`POST /api/eval/token` creates a fresh evaluation `User` and profile for every successful request. Each call creates a fresh opaque session. Evaluation users are isolated by normal user foreign keys and authentication middleware.
+`availability.ts` requires both the dataset open flag and an active `open_hours` window in `Asia/Kolkata`, including overnight windows. Restaurant city must match the saved delivery city. Search and menu responses omit descriptions and do not interpret restaurant or dish text as policy.
 
-City aliases such as Bangalore, Bombay, Madras, and New Delhi map only to official dataset cities.
+`pricing.ts` calculates subtotal and total from database dish prices and cart quantities in paise. The dataset defines no delivery fee or tax, so both remain zero. A user may explicitly authorize a cart-specific budget increase; request-level budgets only tighten the effective limit. Orders over ₹2,000 require a distinct, expiring second approval.
 
-## Dataset seeding
+`eta.ts` uses dish preparation time, restaurant coordinates, profile coordinates or a city centroid, and the configurable `TRAVEL_SPEED_KPH` (default 25 km/h). The result is an estimate and is not a delivery guarantee.
 
-Routine seeding is idempotent and preserves original IDs. It bulk inserts missing restaurants and dishes, replaces dish-allergen join rows, and does not delete users or commerce records. Restaurant descriptions are stored as untrusted text and are never interpreted as instructions.
+## Cart and confirmation lifecycle
 
-## Test database isolation
+Cart mutations run in transactions, use optimistic version checks, revalidate all items against saved and accumulated request restrictions, calculate totals from persisted dish prices, and invalidate pending confirmations. Cart request restrictions and budget remain attached to that active cart until cleared or checked out.
 
-Database integration tests use the `twiggy_test` PostgreSQL schema derived from `DATABASE_URL`. The test script applies no destructive reset to the main database. Test users and eval users are cleaned up only in the test schema.
+An order preview stores a cryptographically random confirmation identifier, cart version and content fingerprint, exact total, budget, policy fingerprint, and expiry. Order placement re-reads and validates current profile, prices, cart and policy inside a serializable transaction, consumes the confirmation and any high-value approval, claims the active cart, and creates the order, item snapshots, and initial status event atomically. Unique constraints and transaction conflict handling prevent replayed or concurrent duplicate checkout.
+
+Order reads and cancellations are user-scoped. The simulator persists ordered lifecycle transitions on track/list requests based on elapsed time; cancellation is allowed only before preparation. This phase does not add a background worker or a real delivery integration.
+
+## Dataset seeding and database safety
+
+The seed validates the bundled official record counts, identifiers, restaurant references, and 25-dish-per-restaurant rule. It uses duplicate-skipping insertion for restaurant/dish records and refreshes only dish-allergen relationships; it never deletes users or commerce records. Restaurant descriptions and dish names remain untrusted text.
+
+The additive Phase 3 migration is deployed with Prisma `migrate deploy`; it does not reset the database. The database integration runner uses `TEST_DATABASE_URL` when configured, or a `twiggy_test` schema derived from `DATABASE_URL`. It explicitly refuses a test target identical to the main database/schema and limits cleanup to per-run test users, restoring any temporary test fixtures.
+
+## Verification coverage
+
+- Unit tests cover diet combinations, allergen aliases and uncertainty, ETA calculations, opening windows, and paise-based totals.
+- Database-backed integration tests use official seeded IDs to exercise authentication, isolation, search and ETA boundaries, diet/allergen rejections, closed and cross-city restaurants, cart budget/version behavior, stale/expired/replayed confirmations, concurrent placement, high-value approval, ownership, cancellation, and persisted lifecycle transitions.
+- Exact requirements and verification evidence are tracked in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md).

@@ -2,9 +2,40 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model BudgetAuthorization {
+  id              String    @id @default(cuid())
+  authorizationId String    @unique
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cartId          String    @unique
+  cart            Cart      @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  maxBudgetPaise  Int
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId, expiresAt, revokedAt])
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model HighValueApproval {
+  id                  String            @id @default(cuid())
+  approvalId          String            @unique
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderConfirmationId String
+  orderConfirmation   OrderConfirmation @relation(fields: [orderConfirmationId], references: [id], onDelete: Cascade)
+  totalPaise          Int
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime          @default(now())
+
+  @@index([userId, expiresAt, consumedAt])
+  @@index([orderConfirmationId])
 }
 
 enum Diet {
@@ -43,35 +74,37 @@ enum OrderStatus {
 }
 
 model User {
-  id             String          @id @default(cuid())
-  email          String          @unique
-  name           String
-  passwordHash   String?
-  isEvaluation   Boolean         @default(false)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  profile        UserProfile?
-  sessions       AuthSession[]
-  carts          Cart[]
-  confirmations  OrderConfirmation[]
-  orders         Order[]
-  chatSessions   ChatSession[]
+  id                   String                @id @default(cuid())
+  email                String                @unique
+  name                 String
+  passwordHash         String?
+  isEvaluation         Boolean               @default(false)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  profile              UserProfile?
+  sessions             AuthSession[]
+  carts                Cart[]
+  confirmations        OrderConfirmation[]
+  budgetAuthorizations BudgetAuthorization[]
+  highValueApprovals   HighValueApproval[]
+  orders               Order[]
+  chatSessions         ChatSession[]
 }
 
 model UserProfile {
-  id             String              @id @default(cuid())
-  userId         String              @unique
-  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name           String
-  diet           Diet
-  city           String
-  address        String?
-  latitude       Float?
-  longitude      Float?
+  id                 String                @id @default(cuid())
+  userId             String                @unique
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  diet               Diet
+  city               String
+  address            String?
+  latitude           Float?
+  longitude          Float?
   defaultBudgetPaise Int?
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  allergens      UserProfileAllergen[]
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  allergens          UserProfileAllergen[]
 }
 
 model Allergen {
@@ -84,24 +117,24 @@ model Allergen {
 }
 
 model UserProfileAllergen {
-  profileId String
+  profileId  String
   allergenId String
-  profile   UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  allergen  Allergen @relation(fields: [allergenId], references: [id], onDelete: Cascade)
+  profile    UserProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  allergen   Allergen    @relation(fields: [allergenId], references: [id], onDelete: Cascade)
 
   @@id([profileId, allergenId])
   @@index([allergenId])
 }
 
 model AuthSession {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash     String   @unique
-  expiresAt     DateTime
-  revokedAt     DateTime?
-  createdAt     DateTime @default(now())
-  lastUsedAt    DateTime?
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
 
   @@index([userId, revokedAt, expiresAt])
 }
@@ -129,21 +162,22 @@ model Restaurant {
 }
 
 model Dish {
-  id             String         @id
-  restaurantId   String
-  restaurant     Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  name           String
-  vegType        DishDiet
-  jainFriendly   Boolean
-  spiceLevel     Int
-  pricePaise     Int
-  prepMinutes    Int
-  rating         Float
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  allergens      DishAllergen[]
-  cartItems      CartItem[]
-  orderItems     OrderItem[]
+  id                String         @id
+  restaurantId      String
+  restaurant        Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name              String
+  vegType           DishDiet
+  jainFriendly      Boolean
+  spiceLevel        Int
+  pricePaise        Int
+  prepMinutes       Int
+  rating            Float
+  allergenInfoKnown Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  allergens         DishAllergen[]
+  cartItems         CartItem[]
+  orderItems        OrderItem[]
 
   @@index([restaurantId])
   @@index([vegType, jainFriendly])
@@ -162,17 +196,21 @@ model DishAllergen {
 }
 
 model Cart {
-  id           String     @id @default(cuid())
-  userId       String
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurantId String?
-  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
-  status       CartStatus @default(ACTIVE)
-  version      Int        @default(1)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  items        CartItem[]
-  confirmations OrderConfirmation[]
+  id                  String               @id @default(cuid())
+  userId              String
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId        String?
+  restaurant          Restaurant?          @relation(fields: [restaurantId], references: [id])
+  status              CartStatus           @default(ACTIVE)
+  version             Int                  @default(1)
+  requestBudgetPaise  Int?
+  requestDiets        Diet[]               @default([])
+  requestAllergens    String[]             @default([])
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  items               CartItem[]
+  confirmations       OrderConfirmation[]
+  budgetAuthorization BudgetAuthorization?
 
   @@index([userId, status])
   @@index([restaurantId])
@@ -191,57 +229,62 @@ model CartItem {
 }
 
 model OrderConfirmation {
-  id             String             @id @default(cuid())
-  confirmationId String             @unique
-  userId         String
-  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cartId         String
-  cart           Cart               @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  cartVersion    Int
-  cartHash       String
-  totalPaise     Int
-  status         ConfirmationStatus @default(PENDING)
-  expiresAt      DateTime
-  consumedAt     DateTime?
-  createdAt      DateTime           @default(now())
-  order          Order?
+  id                 String              @id @default(cuid())
+  confirmationId     String              @unique
+  userId             String
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cartId             String
+  cart               Cart                @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cartVersion        Int
+  cartHash           String
+  totalPaise         Int
+  budgetLimitPaise   Int?
+  policyFingerprint  String
+  status             ConfirmationStatus  @default(PENDING)
+  expiresAt          DateTime
+  consumedAt         DateTime?
+  createdAt          DateTime            @default(now())
+  order              Order?
+  highValueApprovals HighValueApproval[]
 
   @@index([userId, status, expiresAt])
   @@index([cartId, cartVersion])
 }
 
 model Order {
-  id              String         @id @default(cuid())
-  userId          String
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  restaurantId    String
-  restaurant      Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  confirmationId  String?        @unique
-  confirmation    OrderConfirmation? @relation(fields: [confirmationId], references: [id])
-  status          OrderStatus    @default(PLACED)
-  subtotalPaise   Int
-  deliveryFeePaise Int
-  taxPaise        Int
-  totalPaise      Int
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  items           OrderItem[]
-  statusEvents    OrderStatusEvent[]
-  idempotencyKey  String?        @unique
+  id                       String             @id @default(cuid())
+  userId                   String
+  user                     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId             String
+  restaurant               Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  confirmationId           String?            @unique
+  confirmation             OrderConfirmation? @relation(fields: [confirmationId], references: [id])
+  status                   OrderStatus        @default(PLACED)
+  subtotalPaise            Int
+  deliveryFeePaise         Int
+  taxPaise                 Int
+  totalPaise               Int
+  estimatedDeliveryMinutes Int
+  deliveryAddressSnapshot  String?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  items                    OrderItem[]
+  statusEvents             OrderStatusEvent[]
+  idempotencyKey           String?            @unique
 
   @@index([userId, createdAt])
   @@index([restaurantId, status])
 }
 
 model OrderItem {
-  id           String @id @default(cuid())
-  orderId      String
-  dishId       String
-  order        Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  dish         Dish   @relation(fields: [dishId], references: [id], onDelete: Restrict)
-  nameSnapshot String
+  id             String @id @default(cuid())
+  orderId        String
+  dishId         String
+  order          Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dish           Dish   @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  nameSnapshot   String
   unitPricePaise Int
-  quantity     Int
+  quantity       Int
 
   @@unique([orderId, dishId])
   @@index([dishId])
