@@ -38,7 +38,7 @@ export const SignupSchema = z.object({
   password: z.string().min(10).max(128),
   diet: DietSchema.optional().default("veg"),
   allergens: z.array(AllergenSchema).max(20).optional().default([]),
-  city: z.string().trim().min(1).max(100).optional().default(""),
+  city: z.string().trim().min(1).max(100).optional(),
   address: z.string().trim().max(300).optional(),
   latitude: z.number().finite().min(-90).max(90).optional(),
   longitude: z.number().finite().min(-180).max(180).optional(),

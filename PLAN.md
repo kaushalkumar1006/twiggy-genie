@@ -3,7 +3,7 @@
 ## Phase status
 
 - [x] Phase 1: Repository setup and dataset inspection
-- [~] Phase 2: Database and authentication implementation complete; live PostgreSQL verification blocked until a database is available
+- [x] Phase 2: Database and authentication
 - [ ] Phase 3: Commerce services and policy guardrails
 - [ ] Phase 4: MCP server and confirmation flow
 - [ ] Phase 5: Genie AI agent
@@ -48,12 +48,12 @@ Verified locally:
 
 Database integration status:
 
-- Docker Desktop is installed, but the Linux engine was not running.
-- No PostgreSQL server or `psql` tool was available in the environment.
-- No live database migration, seed, or seed verification was claimed or fabricated.
-- Database-backed integration tests are included and skip unless `TEST_DATABASE_URL` or `DATABASE_URL` is configured.
-- A real Neon or local Docker PostgreSQL connection is required to complete live migration, seed, and database integration verification.
-- Attempted to start Docker Desktop and the Docker Linux engine. The npipe endpoint was still unavailable, so migration and seed could not run against a real PostgreSQL instance.
+- Neon PostgreSQL connectivity was verified.
+- The existing migration was applied to the main database without reset.
+- The official seed ran twice successfully.
+- Live verification returned 120 restaurants, 3000 dishes, 111 open restaurants, 9 closed restaurants, 120 restaurant dish groups, and 5 prompt-injection descriptions.
+- A separate `twiggy_test` schema was created and migrated.
+- Database-backed authentication and isolation tests passed in `twiggy_test`.
 
 Real failures found and fixed:
 
@@ -62,6 +62,15 @@ Real failures found and fixed:
 - Root cause: Express identifies error middleware by a four-argument function signature.
 - Fix: restored the fourth `next` parameter and kept it explicitly referenced.
 - Retest: unauthenticated and invalid-body API tests now pass with structured JSON.
+- Neon seed initially used an interactive Prisma transaction and failed with a closed/invalid transaction under pooled PostgreSQL.
+- Fix: converted the seed to bulk create-many operations and dataset-only join-table replacement.
+- Retest: seed ran twice successfully; verification reported 120 restaurants, 3000 dishes, 111 open, 9 closed, and 5 injected descriptions.
+- Database signup integration exposed an omitted-city validation bug: the schema defaulted optional city to an invalid empty string.
+- Fix: removed the empty-string default while preserving validation for supplied cities.
+- Neon seed exposed a real interactive-transaction timeout/closed transaction failure with the pooled connection.
+- Root cause: the seed wrapped thousands of sequential upserts in a long-lived interactive Prisma transaction.
+- Fix: changed routine seeding to idempotent independent upserts and join-table replacement.
+- Retest: run twice and verify exact counts before declaring seed idempotency complete.
 
 ## Phase 1 findings
 

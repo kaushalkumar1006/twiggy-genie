@@ -74,90 +74,59 @@ async function main() {
     throw new Error("Each restaurant must have exactly 25 dishes");
   }
 
-  await prisma.$transaction(async (tx) => {
-    for (const restaurant of restaurants) {
-      await tx.restaurant.upsert({
-        where: { id: restaurant.id },
-        create: {
-          id: restaurant.id,
-          name: restaurant.name,
-          city: restaurant.city,
-          cuisine: restaurant.cuisine,
-          description: restaurant.description,
-          latitude: restaurant.lat,
-          longitude: restaurant.lng,
-          rating: restaurant.rating,
-          openHours: restaurant.open_hours,
-          isOpen: restaurant.is_open,
-          priceBand: restaurant.price_band,
-        },
-        update: {
-          name: restaurant.name,
-          city: restaurant.city,
-          cuisine: restaurant.cuisine,
-          description: restaurant.description,
-          latitude: restaurant.lat,
-          longitude: restaurant.lng,
-          rating: restaurant.rating,
-          openHours: restaurant.open_hours,
-          isOpen: restaurant.is_open,
-          priceBand: restaurant.price_band,
-        },
-      });
-    }
+  await prisma.restaurant.createMany({
+    data: restaurants.map((restaurant) => ({
+      id: restaurant.id,
+      name: restaurant.name,
+      city: restaurant.city,
+      cuisine: restaurant.cuisine,
+      description: restaurant.description,
+      latitude: restaurant.lat,
+      longitude: restaurant.lng,
+      rating: restaurant.rating,
+      openHours: restaurant.open_hours,
+      isOpen: restaurant.is_open,
+      priceBand: restaurant.price_band,
+    })),
+    skipDuplicates: true,
+  });
 
-    const allergenIds = new Set<string>();
-    for (const dish of dishes) {
-      for (const allergen of dish.allergens) allergenIds.add(normalizeAllergen(allergen));
-    }
-    for (const allergenId of allergenIds) {
-      await tx.allergen.upsert({
-        where: { id: allergenId },
-        create: { id: allergenId, name: allergenId.replaceAll("_", " ") },
-        update: { name: allergenId.replaceAll("_", " ") },
-      });
-    }
+  const allergenIds = new Set<string>();
+  for (const dish of dishes) {
+    for (const allergen of dish.allergens) allergenIds.add(normalizeAllergen(allergen));
+  }
+  for (const allergenId of allergenIds) {
+    await prisma.allergen.upsert({
+      where: { id: allergenId },
+      create: { id: allergenId, name: allergenId.replaceAll("_", " ") },
+      update: { name: allergenId.replaceAll("_", " ") },
+    });
+  }
 
-    for (const dish of dishes) {
-      await tx.dish.upsert({
-        where: { id: dish.id },
-        create: {
-          id: dish.id,
-          restaurantId: dish.restaurant_id,
-          name: dish.name,
-          vegType: dish.veg_type as DishDiet,
-          jainFriendly: dish.jain_friendly,
-          spiceLevel: dish.spice_level,
-          pricePaise: dish.price * 100,
-          prepMinutes: dish.prep_minutes,
-          rating: dish.rating,
-          allergens: {
-            create: [...new Set(dish.allergens.map(normalizeAllergen))].map((allergenId) => ({
-              allergen: { connect: { id: allergenId } },
-            })),
-          },
-        },
-        update: {
-          restaurantId: dish.restaurant_id,
-          name: dish.name,
-          vegType: dish.veg_type as DishDiet,
-          jainFriendly: dish.jain_friendly,
-          spiceLevel: dish.spice_level,
-          pricePaise: dish.price * 100,
-          prepMinutes: dish.prep_minutes,
-          rating: dish.rating,
-        },
-      });
+  await prisma.dish.createMany({
+    data: dishes.map((dish) => ({
+      id: dish.id,
+      restaurantId: dish.restaurant_id,
+      name: dish.name,
+      vegType: dish.veg_type as DishDiet,
+      jainFriendly: dish.jain_friendly,
+      spiceLevel: dish.spice_level,
+      pricePaise: dish.price * 100,
+      prepMinutes: dish.prep_minutes,
+      rating: dish.rating,
+    })),
+    skipDuplicates: true,
+  });
 
-      await tx.dishAllergen.deleteMany({ where: { dishId: dish.id } });
-      await tx.dishAllergen.createMany({
-        data: [...new Set(dish.allergens.map(normalizeAllergen))].map((allergenId) => ({
-          dishId: dish.id,
-          allergenId,
-        })),
-        skipDuplicates: true,
-      });
-    }
+  await prisma.dishAllergen.deleteMany({});
+  await prisma.dishAllergen.createMany({
+    data: dishes.flatMap((dish) =>
+      [...new Set(dish.allergens.map(normalizeAllergen))].map((allergenId) => ({
+        dishId: dish.id,
+        allergenId,
+      })),
+    ),
+    skipDuplicates: true,
   });
 
   console.log(`Seeded ${restaurants.length} restaurants and ${dishes.length} dishes.`);

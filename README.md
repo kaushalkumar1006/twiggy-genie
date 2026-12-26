@@ -48,6 +48,27 @@ The response contains a fresh opaque bearer token. Every call creates a separate
 
 Use the returned token as `Authorization: Bearer <token>`.
 
+## Phase 2 verification commands
+
+```powers
+pnpm db:generate
+pnpm db:deploy
+pnpm db:seed
+pnpm db:verify
+pnpm test:integration:db
+```
+
+`db:seed` can run repeatedly; it uses bulk duplicate-skipping inserts for dataset records and replaces only dish-allergen join rows. It does not delete users, carts, orders, or sessions.
+
+Database-backed authentication tests run in the isolated PostgreSQL schema `twiggy_test`, derived from `DATABASE_URL`. A separate Neon database or direct connection URL is not required for the current schema-isolated test setup. To use a separate test database instead, set `TEST_DATABASE_URL` to its URL and ensure the test database URL is never committed.
+
+Verified against the configured Neon database:
+
+- Existing migration applied successfully.
+- Seed ran twice successfully.
+- Database verification: 120 restaurants, 3,000 dishes, 111 open, 9 closed, 120 complete restaurant groups, and 5 prompt-injection descriptions preserved.
+- Isolated test schema migration and authentication integration passed.
+
 ## Official dataset
 
 The official dataset is included in `data/twiggy_genie_v1`:
