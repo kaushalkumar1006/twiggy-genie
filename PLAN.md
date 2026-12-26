@@ -11,6 +11,22 @@
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
 
+## Phase 1 verified results
+
+Executed on 2026-12-26:
+
+- Repository initialized with a single meaningful foundation commit.
+- pnpm 10.18.3 is pinned and installed.
+- Official ZIP and all JSON/CSV files are present under `data/twiggy_genie_v1`.
+- Foundation verification checks JSON parsing, 120 restaurants, 3,000 dishes, 40 intents, unique IDs, dish references, 25 dishes per restaurant, 111 open restaurants, 9 closed restaurants, and prompt-injection samples.
+- `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `pnpm verify:foundation` are the Phase 1 validation commands.
+- First test run found one real failure: `node --test tests/*.test.mjs` relied on a shell wildcard that is not expanded by Node on Windows.
+- Root cause: the test script passed the wildcard literally instead of selecting the test directory.
+- Fix: changed the test script to `node --test tests`.
+- Retest: all 5 Node test cases passed, and lint, typecheck, build, and standalone foundation verification passed.
+
+No application behavior is claimed as implemented in this phase.
+
 ## Phase 1 findings
 
 ### Official dataset

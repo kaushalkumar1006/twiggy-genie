@@ -37,6 +37,20 @@ Install the monorepo dependencies after package manifests are added in Phase 2:
 pnpm install
 ```
 
+## Phase 1 verification
+
+The foundation is dependency-free and can be verified with Node 20:
+
+```powers
+pnpm test
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm verify:foundation
+```
+
+These checks parse the official JSON, validate record counts and identifiers, verify restaurant references, confirm open/closed counts, and verify that prompt-injection samples are preserved as data.
+
 ## Dataset seed
 
 The official dataset will be seeded with an idempotent script during Phase 2. The seed input is:

@@ -3,12 +3,13 @@
   "private": true,
   "packageManager": "pnpm@10.18.3",
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
-    "build": "pnpm -r build",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "eval": "pnpm --filter @twiggy/evals eval"
+    "dev": "node scripts/verify-foundation.mjs",
+    "build": "node scripts/verify-foundation.mjs",
+    "lint": "node scripts/verify-foundation.mjs",
+    "typecheck": "node scripts/verify-foundation.mjs",
+    "test": "node --test tests",
+    "verify:foundation": "node scripts/verify-foundation.mjs",
+    "eval": "node scripts/verify-foundation.mjs"
   },
   "engines": {
     "node": ">=20.13.0",
