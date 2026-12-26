@@ -20,6 +20,9 @@ export type ApiErrorCode =
   | "HIGH_VALUE_CONFIRMATION_REQUIRED"
   | "ORDER_NOT_FOUND"
   | "INVALID_ORDER_TRANSITION"
+  | "AI_PROVIDER_UNAVAILABLE"
+  | "MCP_UNAVAILABLE"
+  | "CHAT_SESSION_NOT_FOUND"
   | "INTERNAL_ERROR";
 
 export class ApiError extends Error {

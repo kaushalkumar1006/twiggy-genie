@@ -73,6 +73,11 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
 model User {
   id                   String                @id @default(cuid())
   email                String                @unique
@@ -308,6 +313,18 @@ model ChatSession {
   title     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  messages  ChatMessage[]
 
   @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id        Int             @id @default(autoincrement())
+  sessionId String
+  session   ChatSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      ChatMessageRole
+  content   String          @db.Text
+  createdAt DateTime        @default(now())
+
+  @@index([sessionId, id])
 }

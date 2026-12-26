@@ -43,6 +43,7 @@ import {
 } from "./commerce/service.js";
 import { cancelOrder, listOrders, placeOrder, trackOrder } from "./commerce/orders.js";
 import { createMcpRequestHandler } from "./mcp.js";
+import { createChatHandler, type ChatHandlerOptions } from "./chat.js";
 
 const datasetCities = new Set([
   "Bengaluru",
@@ -139,7 +140,7 @@ function pathParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
-export function createApp() {
+export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
   const app = express();
   const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3000")
     .split(",")
@@ -171,6 +172,12 @@ export function createApp() {
   const evalLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 30,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+  });
+  const chatLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
     standardHeaders: "draft-7",
     legacyHeaders: false,
   });
@@ -393,6 +400,13 @@ export function createApp() {
   );
 
   app.all("/mcp", requireAuth, createMcpRequestHandler());
+
+  app.post(
+    "/api/chat",
+    requireAuth,
+    chatLimiter,
+    createChatHandler(options.chat),
+  );
 
   app.post(
     "/api/auth/login",

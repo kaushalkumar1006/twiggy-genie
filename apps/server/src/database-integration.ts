@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { execSync } from "node:child_process";
 import type { Server } from "node:http";
+import { MockLanguageModelV3 } from "ai/test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
@@ -106,6 +107,35 @@ let originalD0153AllergenInfoKnown: boolean | undefined;
 let originalD0153PrepMinutes: number | undefined;
 let httpServer: Server | undefined;
 let mcpClient: Client | undefined;
+const previousMcpUrl = process.env.MCP_URL;
+type ModelStreamPart = Awaited<ReturnType<MockLanguageModelV3["doStream"]>>["stream"] extends ReadableStream<
+  infer Part
+> ? Part : never;
+
+const chatUsage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 1, text: 1, reasoning: 0 },
+};
+
+function mockedModelResponse(
+  parts: ModelStreamPart[],
+  finishReason: "stop" | "tool-calls" = "stop",
+) {
+  return {
+    stream: new ReadableStream<ModelStreamPart>({
+      start(controller) {
+        controller.enqueue({ type: "stream-start", warnings: [] });
+        for (const part of parts) controller.enqueue(part);
+        controller.enqueue({
+          type: "finish",
+          finishReason: { unified: finishReason, raw: finishReason },
+          usage: chatUsage,
+        });
+        controller.close();
+      },
+    }),
+  };
+}
 
 const mcpStructuredResponseSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), result: z.record(z.string(), z.unknown()) }),
@@ -126,6 +156,13 @@ function mcpIsError(response: unknown) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseChatEvents(text: string): Array<Record<string, unknown>> {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data: "))
+    .map((line) => JSON.parse(line.slice("data: ".length)) as Record<string, unknown>);
 }
 
 async function mcpInitializeStatus(mcpUrl: string, token?: string): Promise<number> {
@@ -252,7 +289,27 @@ async function main() {
     data: { openHours: "00:00-23:59" },
   });
 
-  const app = createApp();
+  const chatModel = new MockLanguageModelV3({
+    doStream: [
+      mockedModelResponse([{
+        type: "tool-call",
+        toolCallId: "integration-search",
+        toolName: "search_restaurants",
+        input: JSON.stringify({ keyword: "Rasmalai" }),
+      }], "tool-calls"),
+      mockedModelResponse([
+        { type: "text-start", id: "integration-answer-1" },
+        { type: "text-delta", id: "integration-answer-1", delta: "I found matching restaurants from the live menu." },
+        { type: "text-end", id: "integration-answer-1" },
+      ]),
+      mockedModelResponse([
+        { type: "text-start", id: "integration-answer-2" },
+        { type: "text-delta", id: "integration-answer-2", delta: "I can continue from our saved conversation." },
+        { type: "text-end", id: "integration-answer-2" },
+      ]),
+    ],
+  });
+  const app = createApp({ chat: { modelFactory: () => chatModel } });
   httpServer = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve, reject) => {
     httpServer!.once("listening", resolve);
@@ -261,6 +318,7 @@ async function main() {
   const address = httpServer.address();
   if (!address || typeof address === "string") throw new Error("MCP integration server did not bind a TCP port");
   const mcpUrl = `http://127.0.0.1:${address.port}/mcp`;
+  process.env.MCP_URL = mcpUrl;
 
   const signupA = await request(app).post("/api/auth/signup").send({
     name: "Isolation User A",
@@ -367,6 +425,60 @@ async function main() {
   }
   if (evalOneProfile.body.profile.defaultBudgetPaise !== 50000) {
     throw new Error("Eval budget was not persisted in paise");
+  }
+
+  const firstChat = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({ message: "Find Rasmalai restaurants" });
+  if (firstChat.status !== 200 || !firstChat.headers["content-type"]?.includes("text/event-stream")) {
+    throw new Error(`Authenticated chat stream failed: ${firstChat.status}`);
+  }
+  const firstChatEvents = parseChatEvents(firstChat.text);
+  const chatSessionId = firstChatEvents.find((event) => event.type === "session")?.sessionId;
+  if (
+    typeof chatSessionId !== "string" ||
+    !firstChatEvents.some((event) => event.type === "tool_start" && event.toolName === "search_restaurants") ||
+    !firstChatEvents.some((event) => event.type === "tool_result") ||
+    !firstChatEvents.some((event) => event.type === "text_delta" && event.text === "I found matching restaurants from the live menu.") ||
+    !firstChatEvents.some((event) => event.type === "done")
+  ) {
+    throw new Error("Chat did not stream session, real MCP tool, text, and completion events");
+  }
+  const secondChat = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({ sessionId: chatSessionId, message: "Continue" });
+  if (secondChat.status !== 200) throw new Error("Second chat turn failed");
+  const secondChatEvents = parseChatEvents(secondChat.text);
+  if (
+    !secondChatEvents.some((event) => event.type === "text_delta" && event.text === "I can continue from our saved conversation.") ||
+    !chatModel.doStreamCalls[2]?.prompt ||
+    !JSON.stringify(chatModel.doStreamCalls[2].prompt).includes("Find Rasmalai restaurants") ||
+    !JSON.stringify(chatModel.doStreamCalls[2].prompt).includes("I found matching restaurants from the live menu.")
+  ) {
+    throw new Error("Chat history was not persisted and supplied to the next turn");
+  }
+  const foreignChatSession = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${signupB.body.token}` })
+    .send({ sessionId: chatSessionId, message: "Read this conversation" });
+  if (
+    foreignChatSession.status !== 404 ||
+    foreignChatSession.body.error?.code !== "CHAT_SESSION_NOT_FOUND"
+  ) {
+    throw new Error("A different user could access the chat session");
+  }
+  const evalAuthSession = await prisma.authSession.findUniqueOrThrow({
+    where: { tokenHash: tokenHash(evalOne.body.token) },
+    select: { userId: true },
+  });
+  const persistedChat = await prisma.chatSession.findFirst({
+    where: { id: chatSessionId, userId: evalAuthSession.userId },
+    include: { messages: { orderBy: { id: "asc" } } },
+  });
+  if (!persistedChat || persistedChat.messages.length !== 4) {
+    throw new Error("Chat messages were not persisted under the authenticated user's session");
   }
 
   const commerceUser = await request(app).post("/api/eval/token").send({
@@ -1255,6 +1367,7 @@ async function main() {
     invalidLogin: "passed",
     profileIsolation: "passed",
     evaluationTokens: "passed",
+    chatStreamingMcpAndUserIsolation: "passed",
     revokedToken: "passed",
     invalidToken: "passed",
     restaurantSearchAndEta: "passed",
@@ -1281,6 +1394,8 @@ main()
           httpServer!.close((error) => error ? reject(error) : resolve());
         });
       }
+      if (previousMcpUrl === undefined) delete process.env.MCP_URL;
+      else process.env.MCP_URL = previousMcpUrl;
       await cleanupTestData();
     } finally {
       await prisma.$disconnect();

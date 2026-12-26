@@ -20,6 +20,14 @@ describe("Phase 2 API foundation", () => {
     expect(response.body.error.code).toBe("UNAUTHORIZED");
   });
 
+  it("requires bearer authentication for chat", async () => {
+    const response = await request(app)
+      .post("/api/chat")
+      .send({ message: "Find vegetarian food" });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("UNAUTHORIZED");
+  });
+
   it("rejects invalid evaluation profiles", async () => {
     const response = await request(app)
       .post("/api/eval/token")

@@ -7,7 +7,8 @@
 - [x] Phase 3: Commerce services and policy guardrails
 - [x] Phase 4A: Stateless authenticated MCP server and commerce tools
 - [ ] Phase 4B: Remaining MCP phase work
-- [ ] Phase 5: Genie AI agent
+- [x] Phase 5A: Streaming authenticated Genie agent (preview only)
+- [ ] Phase 5B: Server-side human approval gate
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
@@ -43,6 +44,12 @@ The full Phase 3 test matrix is in [docs/phase3-requirements-traceability.md](do
 Implemented an authenticated, stateless Streamable HTTP MCP endpoint at `/mcp` using the official TypeScript SDK. It exposes exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`, with typed inputs/outputs and structured existing API error codes. Tool handlers bind to the verified bearer user's identity and reuse the existing commerce services; cart add, set-quantity, and remove operations preserve policy enforcement, and order placement retains preview and high-value approval requirements.
 
 The database integration runner uses the official MCP client to verify unauthorized initialization, stateless initialization, exact tool listing, search/menu, policy refusals, cart edits, preview, checkout, tracking, cancellation, and high-value approval. Search/menu omit untrusted descriptions. Phase 4B and later phases are not started.
+
+## Phase 5A implementation
+
+Implemented an authenticated `POST /api/chat` SSE endpoint with per-user persisted sessions and user/assistant turn history. The configurable Vercel AI SDK provider supports Gemini and OpenAI; credentials remain server-side. Each agent turn uses the official MCP client with the request's verified bearer token and an allow-list of the seven non-checkout tools. It streams text, tool execution/result, preview, error, session, and completion events. `place_order` remains unavailable to the model; Phase 5B's human approval gate is not implemented.
+
+Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. Live LLM behavior is not verified without provider credentials and a live provider request.
 
 ## Phase 1 verified results
 

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, persisted order tracking, and an authenticated stateless MCP endpoint. The Next.js web application and AI agent remain future phases.
+Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the Phase 5A streaming Genie chat API. The Next.js web application remains a future phase.
 
 Phase 1 and Phase 2 are complete. Phase 3 implements the commerce engine and deterministic safety policies.
 
@@ -75,6 +75,14 @@ Checkout requires a current preview confirmation. Cart, price, profile, policy, 
 
 The official MCP TypeScript SDK serves stateless Streamable HTTP at `POST /mcp`. Authenticate with a bearer token from signup/login or `/api/eval/token`. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Tools use the same authenticated identity and commerce services as the REST API; placement requires a fresh preview ID and orders above ₹2,000 require the existing additional approval.
 
+## Genie chat (Phase 5A)
+
+`POST /api/chat` accepts `{ "message": "...", "sessionId": "optional-existing-session-id" }` and requires the same bearer token as the commerce APIs. It returns Server-Sent Events: `session`, `text_delta`, `tool_start`, `tool_result`, `preview`, `error`, and `done`. Session history is stored per authenticated user; a session belonging to another user is not accessible.
+
+Configure `LLM_PROVIDER` as `gemini` (default) or `openai`, optionally set `LLM_MODEL`, and provide the server-side `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`. `MCP_URL` defaults to `http://127.0.0.1:4000/mcp`. The agent uses the existing authenticated MCP tools but deliberately cannot call `place_order`; it can present previews only. The human approval gate is not part of Phase 5A.
+
+Deterministic mocked-provider tests verify streaming, MCP tool selection, session persistence, and user isolation. These do not verify a live LLM provider; live chat requires a configured provider key and reachable MCP endpoint.
+
 ## Verification
 
 ```powers
@@ -88,6 +96,8 @@ pnpm lint
 pnpm typecheck
 pnpm build
 ```
+
+The database integration suite exercises chat streaming with a mocked model and the real local MCP HTTP endpoint. It uses the isolated test schema, never the main database.
 
 `db:seed` is repeatable and never deletes users or commerce data. It uses duplicate-skipping inserts for source records and refreshes only source dish-allergen relationships.
 
@@ -155,4 +165,4 @@ data/twiggy_genie_v1/dishes.json
 - [Phase 3 requirements traceability](docs/phase3-requirements-traceability.md)
 - [Dataset README](data/twiggy_genie_v1/README.md)
 
-The AI agent, frontend, and deployment instructions will be added in their respective phases.
+The frontend and deployment instructions will be added in their respective phases.

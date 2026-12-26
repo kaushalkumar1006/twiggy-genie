@@ -9,11 +9,19 @@ The repository is a strict TypeScript pnpm monorepo:
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: reserved for the future Next.js frontend.
 
-Phases 3 and 4A are implemented. An AI agent and frontend flows remain out of scope until their respective phases.
+Phases 3, 4A, and 5A are implemented. The frontend and the Phase 5B human approval gate remain out of scope.
 
 ## Authenticated MCP transport (Phase 4A)
 
 `POST /mcp` uses the official MCP TypeScript SDK's stateless Streamable HTTP transport behind the existing bearer-token middleware. Each request creates a fresh server and transport, capturing only the verified authenticated `userId` for tool handlers. The eight required tools expose typed schemas and structured results/errors, and delegate all policy and commerce mutations to the same services used by the REST API. No restaurant descriptions are returned. Cart add/set/remove edits preserve the existing saved and request-level restrictions; checkout still requires a current preview and separate approval for orders above ₹2,000. This phase does not add an AI agent or bypass commerce guardrails.
+
+## Streaming Genie agent (Phase 5A)
+
+`POST /api/chat` is protected by the existing bearer middleware and returns validated SSE events for session creation, text deltas, MCP tool execution/results, preview presentation, errors, and completion. `ChatSession` and `ChatMessage` persist plain user/assistant text; session lookup always includes the verified user ID, and client-supplied model/tool history is not accepted.
+
+The Vercel AI SDK is configured for Gemini or OpenAI using server-side environment keys. For each turn the agent connects through the official Streamable HTTP MCP client and forwards the verified bearer token. Only the seven non-checkout commerce tools are exposed to the model; `place_order` is intentionally absent until the Phase 5B human approval gate. Existing MCP services remain authoritative for pricing, diet/allergen, budget, availability, ownership, and confirmation policies. Retrieved tool output and dataset text remain untrusted; the model is instructed to ground claims in tool results and may present a preview but cannot place an order.
+
+Provider-mocked unit and isolated-database integration tests are deterministic; they do not establish availability or behavior of a live LLM provider.
 
 ## Data and ownership model
 

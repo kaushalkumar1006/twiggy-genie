@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   AllergenSchema,
+  ChatRequestSchema,
+  ChatStreamEventSchema,
   DietSchema,
   EvalTokenSchema,
   LoginSchema,
@@ -48,5 +50,12 @@ describe("Phase 2 contracts", () => {
 
   it("converts API rupees to integer paise", () => {
     expect(rupeesToPaiseBoundary(500)).toBe(50000);
+  });
+
+  it("validates authenticated chat request and stream event contracts", () => {
+    expect(ChatRequestSchema.parse({ message: "Find veg food" })).toEqual({ message: "Find veg food" });
+    expect(ChatRequestSchema.safeParse({ message: " " }).success).toBe(false);
+    expect(ChatStreamEventSchema.parse({ type: "tool_start", toolName: "search_restaurants" }).type)
+      .toBe("tool_start");
   });
 });

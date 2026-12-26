@@ -123,6 +123,26 @@ export const CancelOrderSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 }).default({});
 
+export const ChatRequestSchema = z.object({
+  sessionId: z.string().trim().min(1).max(128).optional(),
+  message: z.string().trim().min(1).max(4000),
+}).strict();
+
+export const ChatStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("session"), sessionId: z.string() }),
+  z.object({ type: z.literal("text_delta"), text: z.string() }),
+  z.object({ type: z.literal("tool_start"), toolName: z.string() }),
+  z.object({ type: z.literal("tool_result"), toolName: z.string(), result: z.unknown() }),
+  z.object({ type: z.literal("preview"), result: z.unknown() }),
+  z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
+  z.object({
+    type: z.literal("done"),
+    sessionId: z.string(),
+    finishReason: z.string(),
+    toolCallLimitReached: z.boolean(),
+  }),
+]);
+
 export function rupeesToPaiseBoundary(value: number | undefined): number | undefined {
   return value === undefined ? undefined : rupeesToPaise(value);
 }
