@@ -158,6 +158,12 @@ if (!apiKey) {
                   status: searchEvents.some((event) => event.type === "error") ? "blocked" : "failed",
                   stage: "search_and_add",
                   cartContainsTargetDish: Boolean(item),
+                  toolCalls: searchEvents
+                    .filter((event) => event.type === "tool_start")
+                    .map((event) => event.toolName),
+                  assistantTextLength: textFromEvents(searchEvents).length,
+                  questionCount: (textFromEvents(searchEvents).match(/[?؟]/g) ?? []).length,
+                  cartStatus: cart.status,
                   errorCode: eventErrorCode(searchEvents),
                 });
                 process.exitCode = 1;

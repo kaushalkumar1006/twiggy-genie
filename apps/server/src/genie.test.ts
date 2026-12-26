@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV3 } from "ai/test";
-import { streamGenieTurn } from "./genie.js";
+import { configuredGenieModel, streamGenieTurn } from "./genie.js";
 
 type ModelStreamPart = Awaited<ReturnType<MockLanguageModelV3["doStream"]>>["stream"] extends ReadableStream<
   infer Part
@@ -79,6 +79,15 @@ function mockMcpClient() {
 }
 
 describe("Genie model orchestration", () => {
+  it("defaults to the currently supported Gemini Flash-Lite model", () => {
+    const model = configuredGenieModel({
+      LLM_PROVIDER: "gemini",
+      GOOGLE_GENERATIVE_AI_API_KEY: "test-key",
+    });
+
+    expect(model).toMatchObject({ modelId: "gemini-3.5-flash-lite" });
+  });
+
   it("calls only allow-listed MCP tools and streams the structured preview", async () => {
     const model = new MockLanguageModelV3({
       doStream: [

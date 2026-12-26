@@ -8,7 +8,7 @@
 - [x] Phase 4A: Stateless authenticated MCP server and commerce tools
 - [ ] Phase 4B: Remaining MCP phase work
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
-- [ ] Phase 5B: Server-side human approval gate (implementation complete; live provider verification blocked)
+- [ ] Phase 5B: Server-side human approval gate (implementation complete; live checkout flow verification pending)
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
@@ -47,9 +47,9 @@ The database integration runner uses the official MCP client to verify unauthori
 
 ## Phase 5A implementation
 
-Implemented an authenticated `POST /api/chat` SSE endpoint with per-user persisted sessions and user/assistant turn history. The configurable Vercel AI SDK provider supports Gemini and OpenAI; credentials remain server-side. Each agent turn uses the official MCP client with the request's verified bearer token and an allow-list of the seven non-checkout tools. It streams text, tool execution/result, preview, error, session, and completion events. `place_order` remains unavailable to the model; Phase 5B's human approval gate is not implemented.
+Implemented an authenticated `POST /api/chat` SSE endpoint with per-user persisted sessions and user/assistant turn history. The configurable Vercel AI SDK provider supports Gemini and OpenAI; credentials remain server-side. Each agent turn uses the official MCP client with the request's verified bearer token and an allow-list of the seven non-checkout tools. It streams text, tool execution/result, preview, error, session, and completion events. `place_order` remains unavailable to the model; the Phase 5B server-side human approval gate is described below.
 
-Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. Live LLM behavior is not verified without provider credentials and a live provider request.
+Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. A minimal live Gemini request now succeeds with the corrected default model; end-to-end natural-language ordering remains pending below.
 
 ## Phase 5B implementation
 
@@ -57,7 +57,7 @@ Implemented an authenticated human approval flow for model-generated order previ
 
 The server revalidates the confirmation, cart contents/version, current prices, profile policy, budget, and expiry before checkout. Cart/profile changes invalidate pending approvals; price changes are detected at approval. Replaced previews, stale and expired confirmations, rejection, replay, and concurrent approval are guarded. Orders above ₹2,000 require a second explicit human approval. Structured SSE events report preview, approval required/rejected, order placed, and errors.
 
-Deterministic coverage exercises low- and high-value checkout, no order before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement-preview changes, ambiguous and rejected replies, concurrent approval submissions, and model-generated checkout attempts following untrusted tool content. A separate opt-in live provider command tests clarification, search/cart edit, preview, and explicit approval against a fresh evaluation user in the isolated test schema; mocked tests are not represented as live provider verification.
+Deterministic coverage exercises low- and high-value checkout, no order before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement-preview changes, ambiguous and rejected replies, concurrent approval submissions, and model-generated checkout attempts following untrusted tool content. The opt-in live provider command attempts clarification, search/cart edit, preview, and explicit approval against a fresh evaluation user in the isolated test schema; mocked tests are not represented as live provider verification.
 
 ### Phase 5B verification and migration deployment
 
@@ -67,7 +67,9 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 - The initial integration assertion expected HTTP 422 for a rejected preview's direct checkout. The commerce service correctly returned HTTP 409 `CONFIRMATION_STALE`; the test expectation was corrected and the rerun passed.
 - The runner's migration status probe originally used PostgreSQL's default search path and repeatedly redeployed already-current isolated migrations. It now safely validates and qualifies the configured isolated schema; the rerun reported that migrations were current.
 - A post-deployment `pnpm db:deploy` status check timed out acquiring Neon's Prisma advisory lock (`P1002`). The deployment itself had already succeeded; a read-only query of `public._prisma_migrations` confirmed all four migrations, including Phase 5A and 5B, are applied. No retry or reset was performed.
-- `pnpm test:live:chat` made one real request with the configured Gemini provider and stopped at the first clarification turn with `AI_APICallError` / `AI_PROVIDER_UNAVAILABLE`. No retry was made; no live chat, cart, preview, or checkout result is claimed. The cause (provider credentials, quota, or upstream availability) was not exposed by the safe error response and remains a blocker for live verification.
+- Root cause: the configured key loaded successfully, but the default `gemini-2.5-flash` generation request returned sanitized HTTP 404 / `NOT_FOUND`. Gemini's model-list endpoint returned HTTP 200 and listed that model, while current Google model guidance restricts 2.5 access to projects with prior usage. The default is now `gemini-3.5-flash-lite`, which the account lists with `generateContent` support.
+- A minimal no-tools request using `gemini-3.5-flash-lite` returned `OK`. Live MCP chat invoked `search_restaurants`, confirming provider tool-call transport works. The isolated live flow asked exactly one clarification question on its first turn, but two search-and-add attempts each made repeated restaurant searches and did not add D0151; the second emitted three search calls, one follow-up question, and left the cart without the target dish.
+- No cart edit, exact live preview, human-approved checkout, or live order was verified. Further provider requests were stopped; Phase 5 live end-to-end verification remains pending until the search/cart behavior is resolved.
 - Phase 6 remains unstarted.
 
 ## Phase 1 verified results

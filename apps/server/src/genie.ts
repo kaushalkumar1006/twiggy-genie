@@ -62,7 +62,7 @@ export function configuredGenieModel(env: NodeJS.ProcessEnv = process.env): Lang
     if (!env.GOOGLE_GENERATIVE_AI_API_KEY) {
       throw new ApiError(503, "AI_PROVIDER_UNAVAILABLE", "The Gemini provider is not configured");
     }
-    return google(env.LLM_MODEL || "gemini-2.5-flash");
+    return google(env.LLM_MODEL || "gemini-3.5-flash-lite");
   }
   if (provider === "openai") {
     if (!env.OPENAI_API_KEY) {
