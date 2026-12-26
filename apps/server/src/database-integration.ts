@@ -14,11 +14,16 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+const separateTestDatabaseUrl = process.env.TEST_DATABASE_URL;
 const mainDatabaseUrl = process.env.DATABASE_URL;
-if (!mainDatabaseUrl) throw new Error("DATABASE_URL is required");
-process.env.DATABASE_URL = mainDatabaseUrl.includes("?")
-  ? `${mainDatabaseUrl}&schema=twiggy_test`
-  : `${mainDatabaseUrl}?schema=twiggy_test`;
+if (!separateTestDatabaseUrl && !mainDatabaseUrl) {
+  throw new Error("DATABASE_URL or TEST_DATABASE_URL is required");
+}
+process.env.DATABASE_URL = separateTestDatabaseUrl
+  ? separateTestDatabaseUrl
+  : mainDatabaseUrl!.includes("?")
+    ? `${mainDatabaseUrl!}&schema=twiggy_test`
+    : `${mainDatabaseUrl!}?schema=twiggy_test`;
 process.env.NODE_ENV = "test";
 process.env.TOKEN_PEPPER = crypto.randomBytes(32).toString("base64url");
 process.env.SESSION_TTL_HOURS = "1";

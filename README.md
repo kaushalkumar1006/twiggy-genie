@@ -60,7 +60,7 @@ pnpm test:integration:db
 
 `db:seed` can run repeatedly; it uses bulk duplicate-skipping inserts for dataset records and replaces only dish-allergen join rows. It does not delete users, carts, orders, or sessions.
 
-Database-backed authentication tests run in the isolated PostgreSQL schema `twiggy_test`, derived from `DATABASE_URL`. A separate Neon database or direct connection URL is not required for the current schema-isolated test setup. To use a separate test database instead, set `TEST_DATABASE_URL` to its URL and ensure the test database URL is never committed.
+Database-backed authentication tests run in `TEST_DATABASE_URL` when configured. Otherwise they run in the isolated PostgreSQL schema `twiggy_test`, derived from `DATABASE_URL`. A separate Neon database or direct connection URL is not required for the current schema-isolated test setup. Ensure test database URLs are never committed.
 
 Verified against the configured Neon database:
 
