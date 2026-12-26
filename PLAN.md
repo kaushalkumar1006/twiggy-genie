@@ -5,7 +5,8 @@
 - [x] Phase 1: Repository setup and dataset inspection
 - [x] Phase 2: Database and authentication
 - [x] Phase 3: Commerce services and policy guardrails
-- [ ] Phase 4: MCP server and confirmation flow
+- [x] Phase 4A: Stateless authenticated MCP server and commerce tools
+- [ ] Phase 4B: Remaining MCP phase work
 - [ ] Phase 5: Genie AI agent
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
@@ -35,7 +36,13 @@ Verified:
 - Repeated integration runs initially stopped before seeding with Neon `P1002` while acquiring Prisma's migration advisory lock. The runner always invoked `migrate deploy`, even when the isolated schema already had every migration applied. It now checks the schema's Prisma migration ledger and skips deployment when current; the subsequent isolated integration run passed.
 - The first typecheck of the migration-ledger guard caught that Prisma's raw query result can be empty. Added an explicit missing-row error before reading the status; the corrected check is included in the final typecheck run.
 
-The full Phase 3 test matrix is in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md). Phase 4 and later work is not started.
+The full Phase 3 test matrix is in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md). Phase 4A is implemented as detailed below; remaining MCP work and later phases are not started.
+
+## Phase 4A implementation and verification
+
+Implemented an authenticated, stateless Streamable HTTP MCP endpoint at `/mcp` using the official TypeScript SDK. It exposes exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`, with typed inputs/outputs and structured existing API error codes. Tool handlers bind to the verified bearer user's identity and reuse the existing commerce services; cart add, set-quantity, and remove operations preserve policy enforcement, and order placement retains preview and high-value approval requirements.
+
+The database integration runner uses the official MCP client to verify unauthorized initialization, stateless initialization, exact tool listing, search/menu, policy refusals, cart edits, preview, checkout, tracking, cancellation, and high-value approval. Search/menu omit untrusted descriptions. Phase 4B and later phases are not started.
 
 ## Phase 1 verified results
 

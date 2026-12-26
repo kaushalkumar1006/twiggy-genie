@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a production-oriented AI food ordering platform. The Express API now supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, and persisted order tracking. The Next.js web application and MCP client integration remain future phases.
+Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, persisted order tracking, and an authenticated stateless MCP endpoint. The Next.js web application and AI agent remain future phases.
 
 Phase 1 and Phase 2 are complete. Phase 3 implements the commerce engine and deterministic safety policies.
 
@@ -70,6 +70,10 @@ POST   /api/orders/:orderId/cancel
 All commerce routes require a valid bearer token. User identity is taken only from the authenticated session. Restaurant descriptions and menu text are not exposed as instructions or used as policy. Saved and request-level dietary/allergen restrictions are combined, allergen uncertainty fails closed for users with allergies, and all price totals are calculated server-side in integer paise.
 
 Checkout requires a current preview confirmation. Cart, price, profile, policy, or preparation-time/ETA changes invalidate the preview. Orders above ₹2,000 require a separate explicit approval step. Fees and taxes remain zero because the official dataset does not define them. The order simulator persists status transitions when orders are listed or tracked; ETA is an estimate based on dataset prep time, coordinates/city centroid, and the configurable `TRAVEL_SPEED_KPH` (default 25).
+
+## MCP tools
+
+The official MCP TypeScript SDK serves stateless Streamable HTTP at `POST /mcp`. Authenticate with a bearer token from signup/login or `/api/eval/token`. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Tools use the same authenticated identity and commerce services as the REST API; placement requires a fresh preview ID and orders above ₹2,000 require the existing additional approval.
 
 ## Verification
 
@@ -151,4 +155,4 @@ data/twiggy_genie_v1/dishes.json
 - [Phase 3 requirements traceability](docs/phase3-requirements-traceability.md)
 - [Dataset README](data/twiggy_genie_v1/README.md)
 
-MCP usage, the AI agent, frontend, and deployment instructions will be added in their respective phases.
+The AI agent, frontend, and deployment instructions will be added in their respective phases.

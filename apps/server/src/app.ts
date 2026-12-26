@@ -42,6 +42,7 @@ import {
   updateCartItem,
 } from "./commerce/service.js";
 import { cancelOrder, listOrders, placeOrder, trackOrder } from "./commerce/orders.js";
+import { createMcpRequestHandler } from "./mcp.js";
 
 const datasetCities = new Set([
   "Bengaluru",
@@ -390,6 +391,8 @@ export function createApp() {
       res.json(await trackOrder(auth.userId, pathParam(req.params.orderId)));
     }),
   );
+
+  app.all("/mcp", requireAuth, createMcpRequestHandler());
 
   app.post(
     "/api/auth/login",

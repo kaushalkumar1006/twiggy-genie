@@ -9,7 +9,11 @@ The repository is a strict TypeScript pnpm monorepo:
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: reserved for the future Next.js frontend.
 
-Phase 3 is implemented. MCP transport, an AI agent, and frontend flows remain out of scope until their respective phases.
+Phases 3 and 4A are implemented. An AI agent and frontend flows remain out of scope until their respective phases.
+
+## Authenticated MCP transport (Phase 4A)
+
+`POST /mcp` uses the official MCP TypeScript SDK's stateless Streamable HTTP transport behind the existing bearer-token middleware. Each request creates a fresh server and transport, capturing only the verified authenticated `userId` for tool handlers. The eight required tools expose typed schemas and structured results/errors, and delegate all policy and commerce mutations to the same services used by the REST API. No restaurant descriptions are returned. Cart add/set/remove edits preserve the existing saved and request-level restrictions; checkout still requires a current preview and separate approval for orders above ₹2,000. This phase does not add an AI agent or bypass commerce guardrails.
 
 ## Data and ownership model
 
