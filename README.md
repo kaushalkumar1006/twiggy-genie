@@ -2,7 +2,51 @@
 
 Twiggy Genie is a production-oriented AI food ordering platform. Users will be able to search restaurants, create carts, preview exact bills, and place confirmed orders through a Next.js web application or an authenticated external MCP client.
 
-This repository is currently in **Phase 1: repository setup and official-dataset inspection**.
+The repository has completed the Phase 1 foundation and implemented the Phase 2 database and authentication foundation.
+
+## Phase 2 local setup
+
+Start PostgreSQL with Docker Compose:
+
+```powers
+docker compose up -d postgres
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm db:verify
+```
+
+For Neon or another hosted PostgreSQL provider, set `DATABASE_URL` in `.env` or the deployment environment. Do not commit credentials.
+
+## Authentication endpoint examples
+
+Evaluation token:
+
+```bash
+curl -X POST http://localhost:4000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bangalore","budget":500}'
+```
+
+Windows PowerShell:
+
+```powers
+$body = @{
+  diet = "veg"
+  allergens = @("peanuts")
+  city = "Bangalore"
+  budget = 500
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/eval/token" `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+The response contains a fresh opaque bearer token. Every call creates a separate evaluation user and profile. The city alias `Bangalore` is persisted as the dataset city `Bengaluru`. Supported city aliases include Mumbai/Bombay, Chennai/Madras, Bengaluru/Bangalore, Delhi/New Delhi, Hyderabad, and Pune.
+
+Use the returned token as `Authorization: Bearer <token>`.
 
 ## Official dataset
 

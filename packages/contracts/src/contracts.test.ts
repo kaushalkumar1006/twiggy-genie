@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import {
+  AllergenSchema,
+  DietSchema,
+  EvalTokenSchema,
+  LoginSchema,
+  ProfilePatchSchema,
+  SignupSchema,
+  rupeesToPaiseBoundary,
+} from "./index.js";
+
+describe("Phase 2 contracts", () => {
+  it("supports all required diet values", () => {
+    for (const diet of ["veg", "jain", "eggetarian", "nonveg"]) {
+      expect(DietSchema.parse(diet)).toBe(diet);
+    }
+  });
+
+  it("normalizes allergen aliases", () => {
+    expect(AllergenSchema.parse("Peanuts")).toBe("peanut");
+    expect(AllergenSchema.parse("milk")).toBe("dairy");
+    expect(AllergenSchema.parse("tree nuts")).toBe("tree_nut");
+  });
+
+  it("accepts signup and evaluation profiles", () => {
+    expect(SignupSchema.parse({
+      name: "Test User",
+      email: " TEST@Example.com ",
+      password: "long-password",
+      diet: "veg",
+      allergens: ["peanuts"],
+      city: "Bangalore",
+      budget: 500,
+    }).email).toBe("test@example.com");
+
+    expect(EvalTokenSchema.parse({
+      diet: "jain",
+      allergens: ["gluten"],
+      city: "Bangalore",
+      budget: 500,
+    }).budget).toBe(500);
+  });
+
+  it("normalizes login email and rejects invalid profile updates", () => {
+    expect(LoginSchema.parse({ email: " TEST@Example.com ", password: "secret" }).email).toBe("test@example.com");
+    expect(ProfilePatchSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("converts API rupees to integer paise", () => {
+    expect(rupeesToPaiseBoundary(500)).toBe(50000);
+  });
+});

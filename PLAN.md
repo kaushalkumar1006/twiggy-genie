@@ -3,7 +3,7 @@
 ## Phase status
 
 - [x] Phase 1: Repository setup and dataset inspection
-- [ ] Phase 2: Database and authentication
+- [~] Phase 2: Database and authentication implementation complete; live PostgreSQL verification blocked until a database is available
 - [ ] Phase 3: Commerce services and policy guardrails
 - [ ] Phase 4: MCP server and confirmation flow
 - [ ] Phase 5: Genie AI agent
@@ -26,6 +26,42 @@ Executed on 2026-12-26:
 - Retest: all 5 Node test cases passed, and lint, typecheck, build, and standalone foundation verification passed.
 
 No application behavior is claimed as implemented in this phase.
+
+## Phase 2 implementation and verification
+
+Implemented:
+
+- Prisma 6.19.0 PostgreSQL schema with users, profiles, normalized allergen relationships, opaque auth sessions, restaurants, dishes, carts, confirmations, orders, status events, and chat sessions.
+- Docker Compose PostgreSQL configuration and `DATABASE_URL`/`TEST_DATABASE_URL` environment support.
+- Idempotent seed and database verification scripts for the official dataset.
+- Express authentication foundation with signup, login, logout, current-user, profile, and evaluation-token endpoints.
+- Zod validation, bcrypt password hashing, opaque bearer sessions, revocation, expiration, CORS, Helmet, and rate limiting.
+- City alias normalization and rupee-to-paise conversion.
+- Strict TypeScript packages, Vitest suites, and Windows-compatible workspace commands.
+
+Verified locally:
+
+- Prisma schema validation passes with a placeholder local `DATABASE_URL`.
+- Strict TypeScript checks pass across contracts, database, and server packages.
+- Foundation tests pass.
+- Contract, database-source, and server API unit tests pass.
+
+Database integration status:
+
+- Docker Desktop is installed, but the Linux engine was not running.
+- No PostgreSQL server or `psql` tool was available in the environment.
+- No live database migration, seed, or seed verification was claimed or fabricated.
+- Database-backed integration tests are included and skip unless `TEST_DATABASE_URL` or `DATABASE_URL` is configured.
+- A real Neon or local Docker PostgreSQL connection is required to complete live migration, seed, and database integration verification.
+- Attempted to start Docker Desktop and the Docker Linux engine. The npipe endpoint was still unavailable, so migration and seed could not run against a real PostgreSQL instance.
+
+Real failures found and fixed:
+
+- The root test wildcard was fixed in Phase 1.
+- The initial server error handler had too few parameters for Express 5 and emitted HTML instead of structured JSON.
+- Root cause: Express identifies error middleware by a four-argument function signature.
+- Fix: restored the fourth `next` parameter and kept it explicitly referenced.
+- Retest: unauthenticated and invalid-body API tests now pass with structured JSON.
 
 ## Phase 1 findings
 

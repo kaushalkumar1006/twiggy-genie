@@ -3,16 +3,24 @@
   "private": true,
   "packageManager": "pnpm@10.18.3",
   "scripts": {
-    "dev": "node scripts/verify-foundation.mjs",
-    "build": "node scripts/verify-foundation.mjs",
-    "lint": "node scripts/verify-foundation.mjs",
-    "typecheck": "node scripts/verify-foundation.mjs",
-    "test": "node --test tests",
+    "dev": "pnpm --filter @twiggy/server dev",
+    "build": "pnpm verify:foundation && pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --filter @twiggy/server build",
+    "lint": "pnpm --filter @twiggy/contracts lint && pnpm --filter @twiggy/database lint && pnpm --filter @twiggy/server lint",
+    "typecheck": "pnpm --filter @twiggy/contracts typecheck && pnpm --filter @twiggy/database typecheck && pnpm --filter @twiggy/server typecheck",
+    "test": "node --test tests && pnpm --filter @twiggy/contracts test && pnpm --filter @twiggy/database test && pnpm --filter @twiggy/server test",
+    "db:generate": "pnpm --filter @twiggy/database db:generate",
+    "db:migrate": "pnpm --filter @twiggy/database db:migrate",
+    "db:seed": "pnpm --filter @twiggy/database db:seed",
+    "db:verify": "pnpm --filter @twiggy/database db:verify",
     "verify:foundation": "node scripts/verify-foundation.mjs",
     "eval": "node scripts/verify-foundation.mjs"
   },
   "engines": {
     "node": ">=20.13.0",
     "pnpm": ">=10"
+  },
+  "devDependencies": {
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.47.0"
   }
 }
