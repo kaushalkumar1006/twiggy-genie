@@ -67,6 +67,10 @@ Real failures found and fixed:
 - Retest: seed ran twice successfully; verification reported 120 restaurants, 3000 dishes, 111 open, 9 closed, and 5 injected descriptions.
 - Database signup integration exposed an omitted-city validation bug: the schema defaulted optional city to an invalid empty string.
 - Fix: removed the empty-string default while preserving validation for supplied cities.
+- A Neon pooled integration rerun exposed a 5-second interactive-transaction timeout during profile allergen updates.
+- Fix: replaced the interactive profile update transaction with short profile and allergen operations and bulk allergen inserts.
+- The root `.env` was not loaded automatically by seed/verify package scripts.
+- Fix: explicit root `.env` loading was added for database scripts, and Prisma package scripts now pass `--env-file ../../.env`.
 - Neon seed exposed a real interactive-transaction timeout/closed transaction failure with the pooled connection.
 - Root cause: the seed wrapped thousands of sequential upserts in a long-lived interactive Prisma transaction.
 - Fix: changed routine seeding to idempotent independent upserts and join-table replacement.

@@ -289,53 +289,51 @@ export function createApp() {
         body.city = normalizedCity;
       }
 
-      await prisma.$transaction(async (tx) => {
-        if (body.name) {
-          await tx.user.update({
-            where: { id: auth.userId },
-            data: { name: body.name },
-          });
-        }
-        const profileUpdate: Promise<unknown>[] = [];
-        if (body.name) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { name: body.name } }));
-        if (body.address !== undefined) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { address: body.address } }));
-        if (body.city) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { city: body.city } }));
-        if (body.latitude !== undefined) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { latitude: body.latitude } }));
-        if (body.longitude !== undefined) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { longitude: body.longitude } }));
-        if (body.diet) profileUpdate.push(tx.userProfile.update({ where: { userId: auth.userId }, data: { diet: body.diet } }));
-        if (body.budget !== undefined) {
-          profileUpdate.push(tx.userProfile.update({
-            where: { userId: auth.userId },
-            data: {
-              defaultBudgetPaise:
-                body.budget === null ? null : Math.round(body.budget * 100),
-            },
-          }));
-        }
-        await Promise.all(profileUpdate);
-        if (body.allergens) {
-          const profile = await tx.userProfile.findUnique({
-            where: { userId: auth.userId },
-            select: { id: true },
-          });
-          if (!profile) throw new ApiError(404, "NOT_FOUND", "Profile not found");
-          for (const allergenId of body.allergens) {
-            await tx.allergen.upsert({
-              where: { id: allergenId },
-              create: { id: allergenId, name: allergenId.replaceAll("_", " ") },
-              update: {},
-            });
-          }
-          await tx.userProfileAllergen.deleteMany({ where: { profileId: profile.id } });
-          await tx.userProfileAllergen.createMany({
-            data: body.allergens.map((allergenId) => ({
-              profileId: profile.id,
-              allergenId,
-            })),
-            skipDuplicates: true,
-          });
-        }
-      });
+      if (body.name) {
+        await prisma.user.update({
+          where: { id: auth.userId },
+          data: { name: body.name },
+        });
+      }
+      const profileUpdate: Promise<unknown>[] = [];
+      if (body.name) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { name: body.name } }));
+      if (body.address !== undefined) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { address: body.address } }));
+      if (body.city) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { city: body.city } }));
+      if (body.latitude !== undefined) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { latitude: body.latitude } }));
+      if (body.longitude !== undefined) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { longitude: body.longitude } }));
+      if (body.diet) profileUpdate.push(prisma.userProfile.update({ where: { userId: auth.userId }, data: { diet: body.diet } }));
+      if (body.budget !== undefined) {
+        profileUpdate.push(prisma.userProfile.update({
+          where: { userId: auth.userId },
+          data: {
+            defaultBudgetPaise:
+              body.budget === null ? null : Math.round(body.budget * 100),
+          },
+        }));
+      }
+      await Promise.all(profileUpdate);
+      if (body.allergens) {
+        const profile = await prisma.userProfile.findUnique({
+          where: { userId: auth.userId },
+          select: { id: true },
+        });
+        if (!profile) throw new ApiError(404, "NOT_FOUND", "Profile not found");
+        await prisma.allergen.createMany({
+          data: body.allergens.map((allergenId) => ({
+            id: allergenId,
+            name: allergenId.replaceAll("_", " "),
+          })),
+          skipDuplicates: true,
+        });
+        await prisma.userProfileAllergen.deleteMany({ where: { profileId: profile.id } });
+        await prisma.userProfileAllergen.createMany({
+          data: body.allergens.map((allergenId) => ({
+            profileId: profile.id,
+            allergenId,
+          })),
+          skipDuplicates: true,
+        });
+      }
 
       const user = await publicUserById(auth.userId);
       res.json({ profile: user?.profile ?? null });

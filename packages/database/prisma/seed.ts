@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import "dotenv/config";
+import dotenv from "dotenv";
 import { prisma, DishDiet } from "../src/index.js";
 
 type RestaurantJson = {
@@ -32,6 +32,7 @@ type DishJson = {
 };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(here, "../../../.env") });
 const dataDir = path.resolve(here, "../../../data/twiggy_genie_v1");
 const restaurants = JSON.parse(fs.readFileSync(path.join(dataDir, "restaurants.json"), "utf8")) as RestaurantJson[];
 const dishes = JSON.parse(fs.readFileSync(path.join(dataDir, "dishes.json"), "utf8")) as DishJson[];
