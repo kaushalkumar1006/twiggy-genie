@@ -1099,6 +1099,22 @@ async function main() {
   })) {
     throw new Error("An MCP tool is missing a typed input or result output schema");
   }
+  const addToCartTool = listedTools.tools.find((tool) => tool.name === "add_to_cart");
+  if (
+    !addToCartTool ||
+    !isRecord(addToCartTool.inputSchema) ||
+    !isRecord(addToCartTool.inputSchema.properties) ||
+    !isRecord(addToCartTool.inputSchema.properties.dishId) ||
+    addToCartTool.inputSchema.properties.dishId.type !== "string" ||
+    !Array.isArray(addToCartTool.inputSchema.required) ||
+    !addToCartTool.inputSchema.required.includes("dishId")
+  ) {
+    throw new Error("MCP add_to_cart schema does not expose its required official dish ID");
+  }
+  mcpError(await mcpClient.callTool({
+    name: "add_to_cart",
+    arguments: { action: "set_quantity", dishId: "D0151" },
+  }), "VALIDATION_ERROR");
 
   const injectedRestaurants = await prisma.restaurant.findMany({
     where: {

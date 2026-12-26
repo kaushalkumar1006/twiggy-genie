@@ -8,7 +8,7 @@
 - [x] Phase 4A: Stateless authenticated MCP server and commerce tools
 - [ ] Phase 4B: Remaining MCP phase work
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
-- [ ] Phase 5B: Server-side human approval gate (implementation complete; live checkout flow verification pending)
+- [ ] Phase 5B: Server-side human approval gate (implementation complete; final live smoke-test assertion correction pending verification)
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
@@ -49,7 +49,7 @@ The database integration runner uses the official MCP client to verify unauthori
 
 Implemented an authenticated `POST /api/chat` SSE endpoint with per-user persisted sessions and user/assistant turn history. The configurable Vercel AI SDK provider supports Gemini and OpenAI; credentials remain server-side. Each agent turn uses the official MCP client with the request's verified bearer token and an allow-list of the seven non-checkout tools. It streams text, tool execution/result, preview, error, session, and completion events. `place_order` remains unavailable to the model; the Phase 5B server-side human approval gate is described below.
 
-Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. A minimal live Gemini request now succeeds with the corrected default model; end-to-end natural-language ordering remains pending below.
+Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. A minimal live Gemini request succeeds with the corrected default model; live ordering evidence is below.
 
 ## Phase 5B implementation
 
@@ -63,13 +63,16 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 
 - The additive Phase 5A and Phase 5B chat migrations were applied to the main Neon `public` schema with `pnpm db:deploy`; no database reset or main-database seed was run. Migration SQL was checked to contain only new chat tables, an enum, indexes, and foreign keys.
 - `pnpm test:integration:db` passed on the seeded, isolated `twiggy_test` schema. It verified exact dataset counts and database-backed approval binding, no checkout before approval, foreign/replayed/expired/stale approval rejection, cart/price/profile/replacement-preview invalidation, ambiguous reply and rejection behavior, concurrent approval, and two-stage high-value confirmation.
-- `pnpm test` passed all 30 foundation, contracts, database-source, and server tests; `pnpm lint`, `pnpm typecheck`, and `pnpm build` passed.
+- The final `pnpm test` run passed all 32 foundation, contracts, database-source, and server tests; workspace `pnpm lint`, `pnpm typecheck`, and `pnpm build` also passed.
 - The initial integration assertion expected HTTP 422 for a rejected preview's direct checkout. The commerce service correctly returned HTTP 409 `CONFIRMATION_STALE`; the test expectation was corrected and the rerun passed.
 - The runner's migration status probe originally used PostgreSQL's default search path and repeatedly redeployed already-current isolated migrations. It now safely validates and qualifies the configured isolated schema; the rerun reported that migrations were current.
 - A post-deployment `pnpm db:deploy` status check timed out acquiring Neon's Prisma advisory lock (`P1002`). The deployment itself had already succeeded; a read-only query of `public._prisma_migrations` confirmed all four migrations, including Phase 5A and 5B, are applied. No retry or reset was performed.
 - Root cause: the configured key loaded successfully, but the default `gemini-2.5-flash` generation request returned sanitized HTTP 404 / `NOT_FOUND`. Gemini's model-list endpoint returned HTTP 200 and listed that model, while current Google model guidance restricts 2.5 access to projects with prior usage. The default is now `gemini-3.5-flash-lite`, which the account lists with `generateContent` support.
-- A minimal no-tools request using `gemini-3.5-flash-lite` returned `OK`. Live MCP chat invoked `search_restaurants`, confirming provider tool-call transport works. The isolated live flow asked exactly one clarification question on its first turn, but two search-and-add attempts each made repeated restaurant searches and did not add D0151; the second emitted three search calls, one follow-up question, and left the cart without the target dish.
-- No cart edit, exact live preview, human-approved checkout, or live order was verified. Further provider requests were stopped; Phase 5 live end-to-end verification remains pending until the search/cart behavior is resolved.
+- An instrumented live trace at 1:46 a.m. IST showed zero Bengaluru matches because every restaurant there was outside its opening hours. The runner now selects an official seeded vegetarian dish with known allergens, no peanuts, and a unit price no greater than ₹250; if necessary it changes only the selected restaurant's hours in `twiggy_test` for the test and restores them in `finally`.
+- A subsequent live trace exposed that the MCP SDK omitted `add_to_cart` properties from `tools/list` when its registered schema was wrapped in Zod `superRefine`. The tool now publishes the plain object schema and applies conditional validation in the handler. The database integration test verifies `dishId` is required in the published schema and that invalid quantity edits still return `VALIDATION_ERROR`.
+- The agent instructions now limit each turn to the requested action, forbid previewing before the user asks, direct cart edits to `view_cart`, and prohibit repeating searches or relaxing policy after a refusal. Mocked tests verify one search → menu → add, then cart view/edit → preview, with no premature preview or redundant search.
+- A real Gemini flow then asked one clarification, made one successful search, verified the menu, added seeded dish D0009 at ₹228, set quantity to two, and produced the exact ₹456 preview. Explicit human approval placed the order; the tracking endpoint returned `DELIVERED`.
+- That live command exited nonzero only because its tracking assertion expected `id`; the existing tracking contract returns `orderId`. The assertion has been corrected, but no additional live-provider request was made. The workflow itself reached delivery status, while the final smoke-test command status remains pending re-verification.
 - Phase 6 remains unstarted.
 
 ## Phase 1 verified results

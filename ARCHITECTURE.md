@@ -13,7 +13,7 @@ Phases 3, 4A, 5A, and 5B are implemented. The frontend remains out of scope.
 
 ## Authenticated MCP transport (Phase 4A)
 
-`POST /mcp` uses the official MCP TypeScript SDK's stateless Streamable HTTP transport behind the existing bearer-token middleware. Each request creates a fresh server and transport, capturing only the verified authenticated `userId` for tool handlers. The eight required tools expose typed schemas and structured results/errors, and delegate all policy and commerce mutations to the same services used by the REST API. No restaurant descriptions are returned. Cart add/set/remove edits preserve the existing saved and request-level restrictions; checkout still requires a current preview and separate approval for orders above ₹2,000. This phase does not add an AI agent or bypass commerce guardrails.
+`POST /mcp` uses the official MCP TypeScript SDK's stateless Streamable HTTP transport behind the existing bearer-token middleware. Each request creates a fresh server and transport, capturing only the verified authenticated `userId` for tool handlers. The eight required tools expose typed schemas and structured results/errors, and delegate all policy and commerce mutations to the same services used by the REST API. The cart-edit tool publishes a plain object input schema so MCP clients receive its required dish ID; conditional action rules are validated in its handler. No restaurant descriptions are returned. Cart add/set/remove edits preserve the existing saved and request-level restrictions; checkout still requires a current preview and separate approval for orders above ₹2,000. This phase does not add an AI agent or bypass commerce guardrails.
 
 ## Streaming Genie agent and human approval (Phases 5A-5B)
 
@@ -61,7 +61,7 @@ Order reads and cancellations are user-scoped. The simulator persists ordered li
 
 The seed validates the bundled official record counts, identifiers, restaurant references, and 25-dish-per-restaurant rule. It uses duplicate-skipping insertion for restaurant/dish records and refreshes only dish-allergen relationships; it never deletes users or commerce records. Restaurant descriptions and dish names remain untrusted text.
 
-The additive Prisma migrations are deployed with Prisma `migrate deploy`; they do not reset the database. The database integration runner uses `TEST_DATABASE_URL` when configured, or a `twiggy_test` schema derived from `DATABASE_URL`. It explicitly refuses a test target identical to the main database/schema and limits cleanup to per-run test users, restoring any temporary test fixtures. The live provider smoke test requires the Phase 5B migration and official seed to already exist in that isolated target; it never migrates or seeds the main schema.
+The additive Prisma migrations are deployed with Prisma `migrate deploy`; they do not reset the database. The database integration runner uses `TEST_DATABASE_URL` when configured, or a `twiggy_test` schema derived from `DATABASE_URL`. It explicitly refuses a test target identical to the main database/schema and limits cleanup to per-run test users, restoring any temporary test fixtures. The live provider smoke test requires the Phase 5B migration and official seed to already exist in that isolated target; it never migrates or seeds the main schema. To keep the isolated live workflow reproducible when all eligible dataset restaurants are outside their opening windows, it temporarily changes only its selected test restaurant's hours and restores them on exit.
 
 ## Verification coverage
 

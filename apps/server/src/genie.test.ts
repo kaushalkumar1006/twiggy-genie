@@ -138,6 +138,169 @@ describe("Genie model orchestration", () => {
     }));
   });
 
+  it("uses one search, verifies the menu, adds the official dish, then edits and previews it", async () => {
+    const model = new MockLanguageModelV3({
+      doStream: [
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-search",
+          toolName: "search_restaurants",
+          input: JSON.stringify({ keyword: "Pav Bhaji", city: "Mumbai" }),
+        }], "tool-calls"),
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-menu",
+          toolName: "get_menu",
+          input: JSON.stringify({ restaurantId: "R050" }),
+        }], "tool-calls"),
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-add",
+          toolName: "add_to_cart",
+          input: JSON.stringify({ dishId: "D1226", quantity: 1 }),
+        }], "tool-calls"),
+        modelResponse([
+          { type: "text-start", id: "added" },
+          { type: "text-delta", id: "added", delta: "Pav Bhaji was added." },
+          { type: "text-end", id: "added" },
+        ]),
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-view-cart",
+          toolName: "view_cart",
+          input: JSON.stringify({}),
+        }], "tool-calls"),
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-edit",
+          toolName: "add_to_cart",
+          input: JSON.stringify({ action: "set_quantity", dishId: "D1226", quantity: 2 }),
+        }], "tool-calls"),
+        modelResponse([{
+          type: "tool-call",
+          toolCallId: "call-preview",
+          toolName: "preview_order",
+          input: JSON.stringify({}),
+        }], "tool-calls"),
+        modelResponse([
+          { type: "text-start", id: "preview-answer" },
+          { type: "text-delta", id: "preview-answer", delta: "Here is the exact preview." },
+          { type: "text-end", id: "preview-answer" },
+        ]),
+      ],
+    });
+    const mcpClient = mockMcpClient();
+    mcpClient.callTool
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: {
+          ok: true,
+          result: {
+            items: [{
+              restaurant: { id: "R050" },
+              matchingDishes: [{ id: "D1226", name: "Pav Bhaji" }],
+            }],
+            page: 1,
+            pageSize: 20,
+            total: 1,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: {
+          ok: true,
+          result: {
+            restaurant: { id: "R050" },
+            items: [{ id: "D1226", name: "Pav Bhaji", compatible: true }],
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: { ok: true, result: { cart: { items: [{ dishId: "D1226", quantity: 1 }] } } },
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: { ok: true, result: { cart: { items: [{ dishId: "D1226", quantity: 1 }] } } },
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: { ok: true, result: { cart: { items: [{ dishId: "D1226", quantity: 2 }] } } },
+      })
+      .mockResolvedValueOnce({
+        content: [],
+        structuredContent: { ok: true, result: {
+          confirmationId: "confirmation-test-1234567890",
+          expiresAt: "2026-12-27T03:00:00.000Z",
+          requiresHighValueConfirmation: false,
+          restaurant: { id: "R050", name: "Test Restaurant" },
+          items: [{
+            dishId: "D1226",
+            name: "Pav Bhaji",
+            unitPricePaise: 13600,
+            quantity: 2,
+            lineTotalPaise: 27200,
+          }],
+          subtotalPaise: 27200,
+          deliveryFeePaise: 0,
+          taxPaise: 0,
+          totalPaise: 27200,
+          etaMinutes: 25,
+          currency: "INR",
+          arrivalEstimateIsNotGuaranteed: true,
+        } },
+      });
+    const addEvents: unknown[] = [];
+    const previewEvents: unknown[] = [];
+
+    const addTurn = await streamGenieTurn({
+      model,
+      messages: [{ role: "user", content: "Find Pav Bhaji in Mumbai and add one." }],
+      mcpClient,
+      emit: (event) => addEvents.push(event),
+    });
+    const previewTurn = await streamGenieTurn({
+      model,
+      messages: [{ role: "user", content: "Change it to two and preview." }],
+      mcpClient,
+      emit: (event) => previewEvents.push(event),
+    });
+
+    expect(addTurn.text).toBe("Pav Bhaji was added.");
+    expect(previewTurn.text).toBe("Here is the exact preview.");
+    expect(mcpClient.callTool.mock.calls.map(([input]) => input.name)).toEqual([
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "view_cart",
+      "add_to_cart",
+      "preview_order",
+    ]);
+    expect(mcpClient.callTool).toHaveBeenCalledWith({
+      name: "get_menu",
+      arguments: { restaurantId: "R050" },
+    });
+    expect(mcpClient.callTool).toHaveBeenCalledWith({
+      name: "add_to_cart",
+      arguments: { dishId: "D1226", quantity: 1 },
+    });
+    expect(mcpClient.callTool).toHaveBeenCalledWith({
+      name: "view_cart",
+      arguments: {},
+    });
+    expect(mcpClient.callTool).toHaveBeenCalledWith({
+      name: "add_to_cart",
+      arguments: { action: "set_quantity", dishId: "D1226", quantity: 2 },
+    });
+    expect(mcpClient.callTool.mock.calls.filter(([input]) => input.name === "search_restaurants")).toHaveLength(1);
+    expect(addEvents).not.toContainEqual(expect.objectContaining({ type: "preview" }));
+    expect(previewEvents).toContainEqual(expect.objectContaining({ type: "preview" }));
+    expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain("Do not repeat an unchanged search");
+    expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain("do not preview unless asked");
+    expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).toContain("use view_cart");
+  });
+
   it("does not execute model-generated checkout or approval attempts from injected tool data", async () => {
     const model = new MockLanguageModelV3({
       doStream: [
