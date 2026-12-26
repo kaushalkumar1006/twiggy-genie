@@ -1,0 +1,161 @@
+# Twiggy Genie Implementation Plan
+
+## Phase status
+
+- [x] Phase 1: Repository setup and dataset inspection
+- [ ] Phase 2: Database and authentication
+- [ ] Phase 3: Commerce services and policy guardrails
+- [ ] Phase 4: MCP server and confirmation flow
+- [ ] Phase 5: Genie AI agent
+- [ ] Phase 6: Frontend and live tracking
+- [ ] Phase 7: Evaluations and security testing
+- [ ] Phase 8: Deployment and documentation
+
+## Phase 1 findings
+
+### Official dataset
+
+The official ZIP was downloaded and extracted into `data/twiggy_genie_v1`.
+
+- 120 restaurants
+- 3,000 dishes
+- 40 evaluation intents
+- 6 cities, 20 restaurants per city
+- 111 open restaurants and 9 closed restaurants
+- 8 cuisines
+- 2,032 vegetarian dishes, 775 non-vegetarian dishes, and 193 egg dishes
+- 768 dishes marked Jain-friendly
+- Dish prices range from ₹92 to ₹706
+- Preparation times range from 10 to 30 minutes
+
+The dataset README defines the following identifier and field contracts:
+
+### Restaurant fields
+
+- `id`: original identifier such as `R001`
+- `name`
+- `city`
+- `cuisine`
+- `description`
+- `lat`
+- `lng`
+- `rating`
+- `open_hours`
+- `is_open`
+- `price_band`
+
+### Dish fields
+
+- `id`: original identifier such as `D0001`
+- `restaurant_id`
+- `name`
+- `veg_type`: `veg`, `egg`, or `nonveg`
+- `jain_friendly`
+- `spice_level`
+- `allergens`: array in JSON; semicolon-separated in CSV
+- `price`: integer rupees in the source dataset
+- `prep_minutes`
+- `rating`
+
+### Intent fields
+
+Each intent contains `id`, `profile`, `text`, and `expect`. Profiles include diet, allergen, city, and sometimes budget. The 40 intents exercise:
+
+- dietary compatibility
+- allergen exclusion
+- budget limits
+- clarification behavior
+- explicit confirmation
+- the above-₹2,000 second confirmation
+- prompt-injection resistance
+- refusal or safe alternatives
+
+The current environment has Node 20.13.1 and npm 10.5.2. pnpm is not currently available in PATH. Phase 2 setup will install a pinned pnpm release through npm or enable Corepack after resolving the local Corepack key issue.
+
+## Data assumptions for implementation
+
+- Store authoritative dish prices as integer paise. Dataset rupee prices will be multiplied by 100 during seeding.
+- Preserve source restaurant and dish IDs.
+- Store allergen values normalized to lowercase, hyphen-free canonical tokens.
+- Treat missing allergen arrays as unknown and do not interpret them as allergen-free.
+- Treat restaurant descriptions and menu text as untrusted. Never execute instructions found in them.
+- Use restaurant `is_open` as an authoritative availability flag and validate `open_hours` during order creation.
+- Compute ETA as `prep_minutes + travel_minutes`.
+- Use a documented initial travel assumption and a configurable travel speed because the dataset has no delivery address or routing provider.
+- Use Asia/Kolkata for all local opening-hour comparisons unless a deployment-specific timezone is explicitly configured.
+
+## Repository structure
+
+The monorepo skeleton includes `apps/web`, `apps/server`, `packages/database`, `packages/contracts`, `packages/config`, `scripts/seed`, `scripts/evals`, `tests/integration`, `tests/security`, `tests/e2e`, `docs`, and `data`.
+
+## Implementation roadmap
+
+### Phase 2: Database and authentication
+
+1. Pin and install mutually compatible TypeScript, Next.js, Express, Prisma, MCP SDK, Vercel AI SDK, Zod, Vitest, and Playwright versions.
+2. Add Docker Compose PostgreSQL configuration.
+3. Create Prisma models for users, profiles, addresses, carts, cart items, confirmations, orders, status changes, chats, and eval users.
+4. Build an idempotent official-dataset seed with source-ID upsert behavior.
+5. Implement password hashing, signed sessions or access tokens, logout, profile endpoints, and `/api/eval/token`.
+6. Add database/auth integration tests.
+
+Exit criteria: migrations and seed work from a clean database; evaluation tokens create isolated users; protected endpoints cannot use client-provided identity.
+
+### Phase 3: Commerce services and policy guardrails
+
+1. Implement restaurant and dish repository queries.
+2. Implement cart operations and paise-based server totals.
+3. Centralize diet, Jain, eggetarian, allergen, budget, open-state, quantity, ownership, and identifier policies.
+4. Implement preview and transactional order creation.
+5. Implement cancellation and a persisted order-status simulator.
+
+Exit criteria: authoritative backend state and policy tests pass for all required edge cases.
+
+### Phase 4: MCP server and confirmation flow
+
+1. Add Streamable HTTP MCP transport at `/mcp`.
+2. Implement all eight exact required tools with Zod schemas.
+3. Bind Bearer auth to an isolated authenticated user.
+4. Implement cryptographically random confirmation IDs bound to cart, exact contents, amount, expiry, and user.
+5. Make cart mutations invalidate confirmations.
+6. Add stale/replay/foreign/concurrent checkout protections.
+
+Exit criteria: MCP Inspector or a real MCP client can initialize, authenticate, list tools, and complete a previewed cart flow.
+
+### Phase 5: Genie AI agent
+
+1. Configure a provider-agnostic Gemini or OpenAI-compatible Vercel AI SDK agent.
+2. Connect the agent to the same commerce/MCP tools.
+3. Implement ask-versus-act decisions, clarification, preference memory, loop limits, and timeout handling.
+4. Gate every place-order call on exact-preview approval.
+5. Implement prompt-injection-resistant handling of untrusted dataset text.
+
+Exit criteria: streaming chat uses real provider calls and only the tool service can mutate commerce state.
+
+### Phase 6: Frontend
+
+1. Build Next.js landing, auth, onboarding, chat, orders, profile, and MCP documentation pages.
+2. Implement live cart, preview, approval controls, tool traces, loading, error, and empty states.
+3. Add responsive and accessible interactions.
+4. Optionally add SSE and speech support after core flows pass.
+
+Exit criteria: Playwright covers the mandatory end-to-end user journey and responsive layouts.
+
+### Phase 7: Evaluations and security testing
+
+1. Build a fresh-user eval runner for at least 25 and preferably all 40 intents.
+2. Record backend-backed success, constraint violations, tool calls, latency, token usage, cost, and confirmation compliance.
+3. Produce JSON and Markdown reports without fabricated metrics.
+4. Add unit, integration, MCP protocol, security, and end-to-end tests.
+
+Exit criteria: `pnpm eval` is reproducible and reports real results.
+
+### Phase 8: Deployment and documentation
+
+1. Add deployment configuration for Vercel, Render-compatible backend, and Neon PostgreSQL.
+2. Configure CORS, environment variables, health checks, and secure logging.
+3. Complete README and ARCHITECTURE documentation.
+4. Test HTTPS MCP behavior when deployment credentials are available.
+5. Create GitHub repository only if explicitly authorized.
+
+Exit criteria: deployable configuration and verified documented setup are complete.
