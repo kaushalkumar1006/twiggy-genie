@@ -8,7 +8,7 @@
 - [x] Phase 4A: Stateless authenticated MCP server and commerce tools
 - [ ] Phase 4B: Remaining MCP phase work
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
-- [ ] Phase 5B: Server-side human approval gate
+- [ ] Phase 5B: Server-side human approval gate (implementation complete; live provider verification blocked)
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
@@ -34,7 +34,7 @@ Verified:
 - `pnpm typecheck`, `pnpm lint`, and `pnpm build` passed after the final TypeScript changes.
 - The integration run exposed a search defect: matching a dish keyword did not include its restaurant in the query. The restaurant query now includes matching related dishes; the rerun passed.
 - Concurrent serializable checkout produced the expected database serialization conflict for the losing request; it maps to a consumed-confirmation conflict and exactly one order was persisted.
-- Repeated integration runs initially stopped before seeding with Neon `P1002` while acquiring Prisma's migration advisory lock. The runner always invoked `migrate deploy`, even when the isolated schema already had every migration applied. It now checks the schema's Prisma migration ledger and skips deployment when current; the subsequent isolated integration run passed.
+- Repeated integration runs initially stopped before seeding with Neon `P1002` while acquiring Prisma's migration advisory lock. During Phase 5B, inspection showed the runner's migration-ledger check used PostgreSQL's default search path rather than the configured isolated schema, so it still invoked `migrate deploy` on every run. The check now qualifies the selected schema's ledger; the runner skips deployment when that target is current.
 - The first typecheck of the migration-ledger guard caught that Prisma's raw query result can be empty. Added an explicit missing-row error before reading the status; the corrected check is included in the final typecheck run.
 
 The full Phase 3 test matrix is in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md). Phase 4A is implemented as detailed below; remaining MCP work and later phases are not started.
@@ -50,6 +50,25 @@ The database integration runner uses the official MCP client to verify unauthori
 Implemented an authenticated `POST /api/chat` SSE endpoint with per-user persisted sessions and user/assistant turn history. The configurable Vercel AI SDK provider supports Gemini and OpenAI; credentials remain server-side. Each agent turn uses the official MCP client with the request's verified bearer token and an allow-list of the seven non-checkout tools. It streams text, tool execution/result, preview, error, session, and completion events. `place_order` remains unavailable to the model; Phase 5B's human approval gate is not implemented.
 
 Deterministic unit tests use mocked provider streams. The database integration test covers authenticated streaming, an actual search through the local MCP endpoint, multi-turn persistence, and cross-user session isolation. Live LLM behavior is not verified without provider credentials and a live provider request.
+
+## Phase 5B implementation
+
+Implemented an authenticated human approval flow for model-generated order previews. The model remains unable to call `place_order` or an approval tool. Approval is bound to the verified user, conversation, confirmation, cart/version, exact paise total, preview snapshot, and expiry. The same conversation accepts only exact allow-listed human approval/rejection phrases; ambiguous replies do not authorize checkout. A separate authenticated decision endpoint supports a future explicit confirmation button.
+
+The server revalidates the confirmation, cart contents/version, current prices, profile policy, budget, and expiry before checkout. Cart/profile changes invalidate pending approvals; price changes are detected at approval. Replaced previews, stale and expired confirmations, rejection, replay, and concurrent approval are guarded. Orders above ₹2,000 require a second explicit human approval. Structured SSE events report preview, approval required/rejected, order placed, and errors.
+
+Deterministic coverage exercises low- and high-value checkout, no order before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement-preview changes, ambiguous and rejected replies, concurrent approval submissions, and model-generated checkout attempts following untrusted tool content. A separate opt-in live provider command tests clarification, search/cart edit, preview, and explicit approval against a fresh evaluation user in the isolated test schema; mocked tests are not represented as live provider verification.
+
+### Phase 5B verification and migration deployment
+
+- The additive Phase 5A and Phase 5B chat migrations were applied to the main Neon `public` schema with `pnpm db:deploy`; no database reset or main-database seed was run. Migration SQL was checked to contain only new chat tables, an enum, indexes, and foreign keys.
+- `pnpm test:integration:db` passed on the seeded, isolated `twiggy_test` schema. It verified exact dataset counts and database-backed approval binding, no checkout before approval, foreign/replayed/expired/stale approval rejection, cart/price/profile/replacement-preview invalidation, ambiguous reply and rejection behavior, concurrent approval, and two-stage high-value confirmation.
+- `pnpm test` passed all 30 foundation, contracts, database-source, and server tests; `pnpm lint`, `pnpm typecheck`, and `pnpm build` passed.
+- The initial integration assertion expected HTTP 422 for a rejected preview's direct checkout. The commerce service correctly returned HTTP 409 `CONFIRMATION_STALE`; the test expectation was corrected and the rerun passed.
+- The runner's migration status probe originally used PostgreSQL's default search path and repeatedly redeployed already-current isolated migrations. It now safely validates and qualifies the configured isolated schema; the rerun reported that migrations were current.
+- A post-deployment `pnpm db:deploy` status check timed out acquiring Neon's Prisma advisory lock (`P1002`). The deployment itself had already succeeded; a read-only query of `public._prisma_migrations` confirmed all four migrations, including Phase 5A and 5B, are applied. No retry or reset was performed.
+- `pnpm test:live:chat` made one real request with the configured Gemini provider and stopped at the first clarification turn with `AI_APICallError` / `AI_PROVIDER_UNAVAILABLE`. No retry was made; no live chat, cart, preview, or checkout result is claimed. The cause (provider credentials, quota, or upstream availability) was not exposed by the safe error response and remains a blocker for live verification.
+- Phase 6 remains unstarted.
 
 ## Phase 1 verified results
 

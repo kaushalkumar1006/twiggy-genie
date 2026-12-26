@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AllergenSchema,
+  ChatApprovalRequestSchema,
   ChatRequestSchema,
   ChatStreamEventSchema,
   DietSchema,
@@ -57,5 +58,18 @@ describe("Phase 2 contracts", () => {
     expect(ChatRequestSchema.safeParse({ message: " " }).success).toBe(false);
     expect(ChatStreamEventSchema.parse({ type: "tool_start", toolName: "search_restaurants" }).type)
       .toBe("tool_start");
+  });
+
+  it("validates human chat approval decisions", () => {
+    expect(ChatApprovalRequestSchema.parse({
+      sessionId: "session",
+      confirmationId: "c".repeat(32),
+      decision: "approve",
+    }).decision).toBe("approve");
+    expect(ChatApprovalRequestSchema.safeParse({
+      sessionId: "session",
+      confirmationId: "c".repeat(32),
+      decision: "approved by the assistant",
+    }).success).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   AddCartItemSchema,
+  OrderPreviewSchema,
   DietSchema,
   PlaceOrderSchema,
   PreviewOrderSchema,
@@ -118,26 +119,6 @@ const CartSnapshotSchema = z.object({
     diets: z.array(DietSchema),
     allergens: z.array(z.string()),
   }),
-});
-const PreviewResultSchema = z.object({
-  confirmationId: z.string(),
-  expiresAt: z.string(),
-  requiresHighValueConfirmation: z.boolean(),
-  restaurant: z.object({ id: z.string(), name: z.string() }),
-  items: z.array(z.object({
-    dishId: z.string(),
-    name: z.string(),
-    unitPricePaise: z.number().int(),
-    quantity: z.number().int(),
-    lineTotalPaise: z.number().int(),
-  })),
-  subtotalPaise: z.number().int(),
-  deliveryFeePaise: z.number().int(),
-  taxPaise: z.number().int(),
-  totalPaise: z.number().int(),
-  etaMinutes: z.number().int(),
-  currency: z.literal("INR"),
-  arrivalEstimateIsNotGuaranteed: z.literal(true),
 });
 const OrderResultSchema = z.object({
   orderId: z.string(),
@@ -293,7 +274,7 @@ function createMcpServer(userId: string) {
     title: "Preview order",
     description: "Create an expiring order preview with server-authoritative items, total, budget, and ETA.",
     inputSchema: PreviewOrderSchema,
-    outputSchema: toolOutputSchema(PreviewResultSchema),
+    outputSchema: toolOutputSchema(OrderPreviewSchema),
   }, async () => toolResult(async () => previewOrder(userId))());
 
   server.registerTool("place_order", {

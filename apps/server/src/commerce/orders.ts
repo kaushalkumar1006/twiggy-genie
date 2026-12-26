@@ -1,5 +1,6 @@
 import {
   CartStatus,
+  ChatOrderApprovalStatus,
   ConfirmationStatus,
   OrderStatus,
   Prisma,
@@ -223,6 +224,18 @@ export async function placeOrder(
           status: ConfirmationStatus.PENDING,
         },
         data: { status: ConfirmationStatus.INVALIDATED },
+      });
+      await tx.chatOrderApproval.updateMany({
+        where: {
+          cartId: validated.cart.id,
+          status: {
+            in: [
+              ChatOrderApprovalStatus.AWAITING_ORDER,
+              ChatOrderApprovalStatus.AWAITING_HIGH_VALUE,
+            ],
+          },
+        },
+        data: { status: ChatOrderApprovalStatus.INVALIDATED },
       });
       return created;
     }, { maxWait: 10000, timeout: 20000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

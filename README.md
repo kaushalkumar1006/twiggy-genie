@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, explicitly confirmed checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the Phase 5A streaming Genie chat API. The Next.js web application remains a future phase.
+Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js web application remains a future phase.
 
 Phase 1 and Phase 2 are complete. Phase 3 implements the commerce engine and deterministic safety policies.
 
@@ -75,13 +75,13 @@ Checkout requires a current preview confirmation. Cart, price, profile, policy, 
 
 The official MCP TypeScript SDK serves stateless Streamable HTTP at `POST /mcp`. Authenticate with a bearer token from signup/login or `/api/eval/token`. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Tools use the same authenticated identity and commerce services as the REST API; placement requires a fresh preview ID and orders above ₹2,000 require the existing additional approval.
 
-## Genie chat (Phase 5A)
+## Genie chat and human approval (Phase 5)
 
-`POST /api/chat` accepts `{ "message": "...", "sessionId": "optional-existing-session-id" }` and requires the same bearer token as the commerce APIs. It returns Server-Sent Events: `session`, `text_delta`, `tool_start`, `tool_result`, `preview`, `error`, and `done`. Session history is stored per authenticated user; a session belonging to another user is not accessible.
+`POST /api/chat` accepts `{ "message": "...", "sessionId": "optional-existing-session-id" }` and requires the same bearer token as the commerce APIs. It returns Server-Sent Events for session, text, MCP tool execution/results, preview, approval requirements, order placement, errors, and completion. Session history is stored per authenticated user; a session belonging to another user is not accessible.
 
-Configure `LLM_PROVIDER` as `gemini` (default) or `openai`, optionally set `LLM_MODEL`, and provide the server-side `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`. `MCP_URL` defaults to `http://127.0.0.1:4000/mcp`. The agent uses the existing authenticated MCP tools but deliberately cannot call `place_order`; it can present previews only. The human approval gate is not part of Phase 5A.
+Configure `LLM_PROVIDER` as `gemini` (default) or `openai`, optionally set `LLM_MODEL`, and provide the server-side `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`. `MCP_URL` defaults to `http://127.0.0.1:4000/mcp`. The model can call the seven non-checkout MCP tools but cannot call `place_order` or approve a preview. After the exact preview, approve or reject it through `POST /api/chat/approval` using `{ "sessionId": "...", "confirmationId": "...", "decision": "approve" }` (or `"reject"`). A natural-language explicit approval in the same authenticated conversation is also accepted. The server revalidates the user, conversation, preview, cart version, prices, profile policy, total, and expiry before checkout. Orders above ₹2,000 require a second explicit human approval.
 
-Deterministic mocked-provider tests verify streaming, MCP tool selection, session persistence, and user isolation. These do not verify a live LLM provider; live chat requires a configured provider key and reachable MCP endpoint.
+Cart, profile, price, or replacement-preview changes invalidate pending approvals. Approval is single-use and concurrent submissions cannot create duplicate orders. The additive Phase 5A/5B chat migrations have been applied to the configured Neon `public` schema without reset. A live provider smoke test is available as `pnpm test:live:chat`; it uses a fresh evaluation user and the isolated `twiggy_test` schema, makes a small number of real provider requests, then removes only that test user. It requires a provider key and an already migrated, seeded isolated database; it never falls back to the main schema. The current configured Gemini smoke attempt stopped at its first request with `AI_APICallError`; it is not counted as live verification and was not retried. Deterministic mocked tests do not establish live provider behavior.
 
 ## Verification
 
@@ -91,13 +91,14 @@ pnpm db:deploy
 pnpm db:seed
 pnpm db:verify
 pnpm test:integration:db
+pnpm test:live:chat
 pnpm test
 pnpm lint
 pnpm typecheck
 pnpm build
 ```
 
-The database integration suite exercises chat streaming with a mocked model and the real local MCP HTTP endpoint. It uses the isolated test schema, never the main database.
+The database integration suite exercises mocked chat streaming and approval against the real local MCP HTTP endpoint. It uses the isolated test schema, never the main database. The live chat command is separate because it contacts the configured LLM provider and can consume provider quota.
 
 `db:seed` is repeatable and never deletes users or commerce data. It uses duplicate-skipping inserts for source records and refreshes only source dish-allergen relationships.
 

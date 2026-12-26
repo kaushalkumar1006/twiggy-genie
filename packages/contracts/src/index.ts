@@ -128,12 +128,70 @@ export const ChatRequestSchema = z.object({
   message: z.string().trim().min(1).max(4000),
 }).strict();
 
+export const OrderPreviewSchema = z.object({
+  confirmationId: z.string(),
+  expiresAt: z.string().datetime(),
+  requiresHighValueConfirmation: z.boolean(),
+  restaurant: z.object({ id: z.string(), name: z.string() }),
+  items: z.array(z.object({
+    dishId: z.string(),
+    name: z.string(),
+    unitPricePaise: z.number().int(),
+    quantity: z.number().int(),
+    lineTotalPaise: z.number().int(),
+  })),
+  subtotalPaise: z.number().int(),
+  deliveryFeePaise: z.number().int(),
+  taxPaise: z.number().int(),
+  totalPaise: z.number().int(),
+  etaMinutes: z.number().int(),
+  currency: z.literal("INR"),
+  arrivalEstimateIsNotGuaranteed: z.literal(true),
+}).strict();
+
+export const ChatApprovalRequestSchema = z.object({
+  sessionId: z.string().trim().min(1).max(128),
+  confirmationId: z.string().trim().min(20).max(200),
+  decision: z.enum(["approve", "reject"]),
+}).strict();
+
+const ChatApprovalRequiredSchema = z.object({
+  type: z.literal("approval_required"),
+  sessionId: z.string(),
+  confirmationId: z.string(),
+  stage: z.enum(["order", "high_value"]),
+  preview: OrderPreviewSchema,
+  message: z.string(),
+});
+const ChatApprovalRejectedSchema = z.object({
+  type: z.literal("approval_rejected"),
+  sessionId: z.string(),
+  confirmationId: z.string(),
+});
+const ChatOrderPlacedSchema = z.object({
+  type: z.literal("order_placed"),
+  sessionId: z.string(),
+  orderId: z.string(),
+  totalPaise: z.number().int(),
+  status: z.literal("PLACED"),
+});
+
+export const ChatApprovalResultSchema = z.discriminatedUnion("type", [
+  ChatApprovalRequiredSchema,
+  ChatApprovalRejectedSchema,
+  ChatOrderPlacedSchema,
+]);
+export type ChatApprovalResult = z.infer<typeof ChatApprovalResultSchema>;
+
 export const ChatStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session"), sessionId: z.string() }),
   z.object({ type: z.literal("text_delta"), text: z.string() }),
   z.object({ type: z.literal("tool_start"), toolName: z.string() }),
   z.object({ type: z.literal("tool_result"), toolName: z.string(), result: z.unknown() }),
-  z.object({ type: z.literal("preview"), result: z.unknown() }),
+  z.object({ type: z.literal("preview"), result: OrderPreviewSchema }),
+  ChatApprovalRequiredSchema,
+  ChatApprovalRejectedSchema,
+  ChatOrderPlacedSchema,
   z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
   z.object({
     type: z.literal("done"),

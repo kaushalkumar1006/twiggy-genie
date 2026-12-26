@@ -78,6 +78,16 @@ enum ChatMessageRole {
   ASSISTANT
 }
 
+enum ChatOrderApprovalStatus {
+  AWAITING_ORDER
+  AWAITING_HIGH_VALUE
+  PROCESSING
+  REJECTED
+  INVALIDATED
+  EXPIRED
+  CONSUMED
+}
+
 model User {
   id                   String                @id @default(cuid())
   email                String                @unique
@@ -94,6 +104,7 @@ model User {
   highValueApprovals   HighValueApproval[]
   orders               Order[]
   chatSessions         ChatSession[]
+  chatOrderApprovals   ChatOrderApproval[]
 }
 
 model UserProfile {
@@ -215,6 +226,7 @@ model Cart {
   updatedAt           DateTime             @updatedAt
   items               CartItem[]
   confirmations       OrderConfirmation[]
+  chatOrderApprovals  ChatOrderApproval[]
   budgetAuthorization BudgetAuthorization?
 
   @@index([userId, status])
@@ -251,6 +263,7 @@ model OrderConfirmation {
   createdAt          DateTime            @default(now())
   order              Order?
   highValueApprovals HighValueApproval[]
+  chatApprovals      ChatOrderApproval[]
 
   @@index([userId, status, expiresAt])
   @@index([cartId, cartVersion])
@@ -314,8 +327,33 @@ model ChatSession {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   messages  ChatMessage[]
+  approvals ChatOrderApproval[]
 
   @@index([userId, updatedAt])
+}
+
+model ChatOrderApproval {
+  id                    String                  @id @default(cuid())
+  userId                String
+  user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatSessionId         String
+  chatSession           ChatSession             @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+  orderConfirmationId   String                  @unique
+  orderConfirmation     OrderConfirmation       @relation(fields: [orderConfirmationId], references: [id], onDelete: Cascade)
+  cartId                String
+  cart                  Cart                    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cartVersion           Int
+  totalPaise            Int
+  previewSnapshot       Json                    @db.JsonB
+  status                ChatOrderApprovalStatus @default(AWAITING_ORDER)
+  expiresAt             DateTime
+  approvedAt            DateTime?
+  consumedAt            DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  @@index([userId, chatSessionId, status, expiresAt])
+  @@index([cartId, status])
 }
 
 model ChatMessage {

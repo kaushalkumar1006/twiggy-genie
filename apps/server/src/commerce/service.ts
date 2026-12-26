@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import {
   CartStatus,
+  ChatOrderApprovalStatus,
   ConfirmationStatus,
   Prisma,
   prisma,
@@ -25,6 +26,20 @@ type AddItemInput = z.infer<typeof AddCartItemSchema>;
 type UpdateItemInput = z.infer<typeof UpdateCartItemSchema>;
 type BudgetOverrideInput = z.infer<typeof BudgetOverrideSchema>;
 type DbClient = PrismaClient | Prisma.TransactionClient;
+const ACTIVE_CHAT_APPROVAL_STATUSES: ChatOrderApprovalStatus[] = [
+  ChatOrderApprovalStatus.AWAITING_ORDER,
+  ChatOrderApprovalStatus.AWAITING_HIGH_VALUE,
+];
+
+async function invalidateChatApprovals(db: DbClient, cartId: string) {
+  await db.chatOrderApproval.updateMany({
+    where: {
+      cartId,
+      status: { in: ACTIVE_CHAT_APPROVAL_STATUSES },
+    },
+    data: { status: ChatOrderApprovalStatus.INVALIDATED },
+  });
+}
 
 const dishPolicyInclude = {
   allergens: { include: { allergen: true } },
@@ -533,6 +548,7 @@ async function mutateCart(userId: string, mutation: CartMutation) {
         where: { cartId: cart.id, status: ConfirmationStatus.PENDING },
         data: { status: ConfirmationStatus.INVALIDATED },
       });
+      await invalidateChatApprovals(tx, cart.id);
     }, { maxWait: 10000, timeout: 15000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -583,6 +599,7 @@ export async function clearCart(userId: string) {
       where: { cartId: cart.id, status: ConfirmationStatus.PENDING },
       data: { status: ConfirmationStatus.INVALIDATED },
     });
+    await invalidateChatApprovals(tx, cart.id);
   }, { maxWait: 10000, timeout: 15000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   return getCart(userId);
 }
@@ -618,6 +635,7 @@ export async function authorizeBudgetOverride(userId: string, input: BudgetOverr
     where: { cartId: cart.id, status: ConfirmationStatus.PENDING },
     data: { status: ConfirmationStatus.INVALIDATED },
   });
+  await invalidateChatApprovals(prisma, cart.id);
   return {
     authorizationId,
     maxBudgetPaise,

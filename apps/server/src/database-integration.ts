@@ -42,6 +42,10 @@ function databaseTarget(databaseUrl: string) {
 const testDatabaseUrl = separateTestDatabaseUrl
   ? separateTestDatabaseUrl
   : withTestSchema(mainDatabaseUrl!);
+const testSchema = new URL(testDatabaseUrl).searchParams.get("schema") ?? "public";
+if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(testSchema)) {
+  throw new Error("The isolated test database schema name is invalid");
+}
 if (
   mainDatabaseUrl &&
   databaseTarget(testDatabaseUrl) === databaseTarget(mainDatabaseUrl)
@@ -57,13 +61,13 @@ process.env.ORDER_PREPARE_AFTER_SECONDS = "0";
 process.env.ORDER_DISPATCH_AFTER_SECONDS = "0";
 process.env.ORDER_DELIVER_AFTER_SECONDS = "0";
 
-const { prisma } = await import("@twiggy/database");
+const { Prisma, prisma } = await import("@twiggy/database");
 const migrationPath = path.join(root, "packages", "database", "prisma", "migrations");
 const migrationNames = fs.readdirSync(migrationPath)
   .filter((name) => fs.statSync(path.join(migrationPath, name)).isDirectory())
   .sort();
 const migrationTableStatus = await prisma.$queryRaw<Array<{ migrationTableExists: boolean }>>`
-  SELECT to_regclass('_prisma_migrations') IS NOT NULL AS "migrationTableExists"
+  SELECT to_regclass(${`${testSchema}._prisma_migrations`}) IS NOT NULL AS "migrationTableExists"
 `;
 const migrationTableRow = migrationTableStatus[0];
 if (!migrationTableRow) throw new Error("Could not inspect the isolated test schema migration state");
@@ -71,7 +75,7 @@ const { migrationTableExists } = migrationTableRow;
 const appliedMigrations = migrationTableExists
   ? await prisma.$queryRaw<Array<{ migration_name: string }>>`
       SELECT migration_name
-      FROM "_prisma_migrations"
+      FROM ${Prisma.raw(`"${testSchema}"."_prisma_migrations"`)}
       WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
     `
   : [];
@@ -105,6 +109,7 @@ const emailB = `${prefix}-b@example.invalid`;
 const issuedEvalTokens: string[] = [];
 let originalD0153AllergenInfoKnown: boolean | undefined;
 let originalD0153PrepMinutes: number | undefined;
+let originalD0151PricePaise: number | undefined;
 let httpServer: Server | undefined;
 let mcpClient: Client | undefined;
 const previousMcpUrl = process.env.MCP_URL;
@@ -135,6 +140,23 @@ function mockedModelResponse(
       },
     }),
   };
+}
+
+function mockedPreviewTurn(toolCallId: string, answer: string) {
+  const textId = `${toolCallId}-answer`;
+  return [
+    mockedModelResponse([{
+      type: "tool-call",
+      toolCallId,
+      toolName: "preview_order",
+      input: JSON.stringify({}),
+    }], "tool-calls"),
+    mockedModelResponse([
+      { type: "text-start", id: textId },
+      { type: "text-delta", id: textId, delta: answer },
+      { type: "text-end", id: textId },
+    ]),
+  ];
 }
 
 const mcpStructuredResponseSchema = z.discriminatedUnion("ok", [
@@ -245,6 +267,12 @@ async function cleanupTestData() {
         },
       });
     }
+    if (originalD0151PricePaise !== undefined) {
+      await prisma.dish.update({
+        where: { id: "D0151" },
+        data: { pricePaise: originalD0151PricePaise },
+      });
+    }
   }
 }
 
@@ -277,6 +305,10 @@ async function main() {
   });
   originalD0153AllergenInfoKnown = staleTestDish.allergenInfoKnown;
   originalD0153PrepMinutes = staleTestDish.prepMinutes;
+  originalD0151PricePaise = await prisma.dish.findUniqueOrThrow({
+    where: { id: "D0151" },
+    select: { pricePaise: true },
+  }).then((dish) => dish.pricePaise);
   const originalPrepMinutes = staleTestDish.prepMinutes;
   originalR007OpenHours = testRestaurant.openHours;
   originalR001OpenHours = conflictRestaurant.openHours;
@@ -307,6 +339,15 @@ async function main() {
         { type: "text-delta", id: "integration-answer-2", delta: "I can continue from our saved conversation." },
         { type: "text-end", id: "integration-answer-2" },
       ]),
+      ...mockedPreviewTurn("integration-low-preview", "Review the exact preview before approval."),
+      ...mockedPreviewTurn("integration-cart-stale", "Preview the cart."),
+      ...mockedPreviewTurn("integration-price-stale", "Preview the cart."),
+      ...mockedPreviewTurn("integration-profile-stale", "Preview the cart."),
+      ...mockedPreviewTurn("integration-replaced-preview-1", "First preview."),
+      ...mockedPreviewTurn("integration-replaced-preview-2", "Updated preview."),
+      ...mockedPreviewTurn("integration-high-preview", "Review the high-value preview."),
+      ...mockedPreviewTurn("integration-concurrent-preview", "Review the preview before approval."),
+      ...mockedPreviewTurn("integration-expired-preview", "Review the preview before approval."),
     ],
   });
   const app = createApp({ chat: { modelFactory: () => chatModel } });
@@ -319,6 +360,19 @@ async function main() {
   if (!address || typeof address === "string") throw new Error("MCP integration server did not bind a TCP port");
   const mcpUrl = `http://127.0.0.1:${address.port}/mcp`;
   process.env.MCP_URL = mcpUrl;
+  const createIsolatedEvalUser = async (profile: {
+    diet: string;
+    allergens: string[];
+    city: string;
+    budget?: number;
+  }) => {
+    const response = await request(app).post("/api/eval/token").send(profile);
+    if (response.status !== 201) {
+      throw new Error(`Could not create isolated chat evaluation user: ${response.status}`);
+    }
+    issuedEvalTokens.push(response.body.token);
+    return response.body.token as string;
+  };
 
   const signupA = await request(app).post("/api/auth/signup").send({
     name: "Isolation User A",
@@ -479,6 +533,447 @@ async function main() {
   });
   if (!persistedChat || persistedChat.messages.length !== 4) {
     throw new Error("Chat messages were not persisted under the authenticated user's session");
+  }
+
+  const lowValueCart = await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  if (lowValueCart.status !== 201) throw new Error("Low-value chat approval cart setup failed");
+  const lowValuePreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({ sessionId: chatSessionId, message: "Show me the exact preview." });
+  const lowValuePreviewEvents = parseChatEvents(lowValuePreviewResponse.text);
+  const lowValuePreviewEvent = lowValuePreviewEvents.find((event) => event.type === "preview");
+  const lowValueApprovalEvent = lowValuePreviewEvents.find((event) => event.type === "approval_required");
+  const lowValueConfirmationId = isRecord(lowValueApprovalEvent)
+    ? lowValueApprovalEvent.confirmationId
+    : undefined;
+  if (
+    lowValuePreviewResponse.status !== 200 ||
+    !isRecord(lowValuePreviewEvent?.result) ||
+    lowValuePreviewEvent.result.totalPaise !== lowValueCart.body.cart.bill.totalPaise ||
+    typeof lowValuePreviewEvent.result.totalPaise !== "number" ||
+    lowValuePreviewEvent.result.totalPaise > 200000 ||
+    !isRecord(lowValueApprovalEvent) ||
+    lowValueApprovalEvent.stage !== "order" ||
+    lowValueApprovalEvent.confirmationId !== lowValuePreviewEvent.result.confirmationId ||
+    typeof lowValueConfirmationId !== "string"
+  ) {
+    throw new Error("Chat did not bind its approval-required event to the exact order preview");
+  }
+  const lowValueApprovalRow = await prisma.chatOrderApproval.findUniqueOrThrow({
+    where: { orderConfirmationId: (
+      await prisma.orderConfirmation.findUniqueOrThrow({
+        where: { confirmationId: lowValueConfirmationId },
+        select: { id: true },
+      })
+    ).id },
+  });
+  if (
+    lowValueApprovalRow.userId !== evalAuthSession.userId ||
+    lowValueApprovalRow.chatSessionId !== chatSessionId ||
+    lowValueApprovalRow.cartVersion !== lowValueCart.body.cart.version ||
+    lowValueApprovalRow.totalPaise !== lowValuePreviewEvent.result.totalPaise ||
+    lowValueApprovalRow.status !== "AWAITING_ORDER"
+  ) {
+    throw new Error("Chat approval was not bound to its authenticated user, conversation, cart version, and total");
+  }
+  if (await prisma.order.count({ where: { userId: evalAuthSession.userId } }) !== 0) {
+    throw new Error("An order was placed before explicit chat approval");
+  }
+  const foreignApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${signupB.body.token}` })
+    .send({
+      sessionId: chatSessionId,
+      confirmationId: lowValueConfirmationId,
+      decision: "approve",
+    });
+  if (foreignApproval.status !== 404 || foreignApproval.body.error?.code !== "CHAT_SESSION_NOT_FOUND") {
+    throw new Error("Another user could approve this chat preview");
+  }
+  const lowValueApprovalResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({ sessionId: chatSessionId, message: "Yes, place the order." });
+  const lowValueApprovalEvents = parseChatEvents(lowValueApprovalResponse.text);
+  if (!lowValueApprovalEvents.some((event) => event.type === "order_placed")) {
+    throw new Error("Explicit natural-language approval did not stream order_placed");
+  }
+  const replayedApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${evalOne.body.token}` })
+    .send({
+      sessionId: chatSessionId,
+      confirmationId: lowValueConfirmationId,
+      decision: "approve",
+    });
+  if (replayedApproval.status !== 409 || replayedApproval.body.error?.code !== "CHAT_APPROVAL_USED") {
+    throw new Error("Replayed chat approval was not rejected");
+  }
+  if (await prisma.order.count({ where: { userId: evalAuthSession.userId } }) !== 1) {
+    throw new Error("Chat approval replay created an additional order");
+  }
+
+  const cartStaleToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  const cartStaleAdd = await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${cartStaleToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const cartStalePreview = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${cartStaleToken}` })
+    .send({ message: "Preview my current cart." });
+  const cartStaleEvents = parseChatEvents(cartStalePreview.text);
+  const cartStaleSessionId = cartStaleEvents.find((event) => event.type === "session")?.sessionId;
+  const cartStaleApproval = cartStaleEvents.find((event) => event.type === "approval_required");
+  if (
+    cartStaleAdd.status !== 201 ||
+    typeof cartStaleSessionId !== "string" ||
+    !isRecord(cartStaleApproval) ||
+    typeof cartStaleApproval.confirmationId !== "string"
+  ) {
+    throw new Error("Cart-stale chat preview setup failed");
+  }
+  const changedCartAfterPreview = await request(app)
+    .patch("/api/cart/items/D0151")
+    .set({ Authorization: `Bearer ${cartStaleToken}` })
+    .send({ quantity: 2 });
+  if (changedCartAfterPreview.status !== 200) throw new Error("Cart edit after chat preview failed");
+  const cartStaleApprovalResponse = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${cartStaleToken}` })
+    .send({
+      sessionId: cartStaleSessionId,
+      confirmationId: cartStaleApproval.confirmationId,
+      decision: "approve",
+    });
+  if (
+    cartStaleApprovalResponse.status !== 409 ||
+    cartStaleApprovalResponse.body.error?.code !== "CONFIRMATION_STALE"
+  ) {
+    throw new Error("Cart mutation did not invalidate chat approval");
+  }
+
+  const priceStaleToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${priceStaleToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const priceStalePreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${priceStaleToken}` })
+    .send({ message: "Preview my cart." });
+  const priceStaleEvents = parseChatEvents(priceStalePreviewResponse.text);
+  const priceStaleSessionId = priceStaleEvents.find((event) => event.type === "session")?.sessionId;
+  const priceStaleApproval = priceStaleEvents.find((event) => event.type === "approval_required");
+  if (typeof priceStaleSessionId !== "string" || !isRecord(priceStaleApproval)) {
+    throw new Error("Price-stale chat preview setup failed");
+  }
+  await prisma.dish.update({
+    where: { id: "D0151" },
+    data: { pricePaise: originalD0151PricePaise! + 100 },
+  });
+  const priceStaleApprovalResponse = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${priceStaleToken}` })
+    .send({
+      sessionId: priceStaleSessionId,
+      confirmationId: priceStaleApproval.confirmationId,
+      decision: "approve",
+    });
+  await prisma.dish.update({
+    where: { id: "D0151" },
+    data: { pricePaise: originalD0151PricePaise! },
+  });
+  if (
+    priceStaleApprovalResponse.status !== 409 ||
+    priceStaleApprovalResponse.body.error?.code !== "CONFIRMATION_STALE"
+  ) {
+    throw new Error("Price change did not invalidate chat approval");
+  }
+
+  const profileStaleToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${profileStaleToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const profileStalePreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${profileStaleToken}` })
+    .send({ message: "Preview my cart." });
+  const profileStaleEvents = parseChatEvents(profileStalePreviewResponse.text);
+  const profileStaleSessionId = profileStaleEvents.find((event) => event.type === "session")?.sessionId;
+  const profileStaleApproval = profileStaleEvents.find((event) => event.type === "approval_required");
+  if (typeof profileStaleSessionId !== "string" || !isRecord(profileStaleApproval)) {
+    throw new Error("Profile-stale chat preview setup failed");
+  }
+  const ambiguousApproval = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${profileStaleToken}` })
+    .send({ sessionId: profileStaleSessionId, message: "Sounds good." });
+  if (
+    !parseChatEvents(ambiguousApproval.text).some((event) => event.type === "approval_required") ||
+    await prisma.order.count({ where: { userId: (await prisma.authSession.findUniqueOrThrow({
+      where: { tokenHash: tokenHash(profileStaleToken) },
+      select: { userId: true },
+    })).userId } }) !== 0
+  ) {
+    throw new Error("Ambiguous reply did not leave the order unplaced and approval pending");
+  }
+  const profileChanged = await request(app)
+    .patch("/api/profile")
+    .set({ Authorization: `Bearer ${profileStaleToken}` })
+    .send({ budget: 490 });
+  const profileStaleApprovalResponse = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${profileStaleToken}` })
+    .send({
+      sessionId: profileStaleSessionId,
+      confirmationId: profileStaleApproval.confirmationId,
+      decision: "approve",
+    });
+  if (
+    profileChanged.status !== 200 ||
+    profileStaleApprovalResponse.status !== 409 ||
+    profileStaleApprovalResponse.body.error?.code !== "CONFIRMATION_STALE"
+  ) {
+    throw new Error("Profile change did not invalidate chat approval");
+  }
+
+  const replacementToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const firstReplacementPreview = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({ message: "Preview my cart." });
+  const firstReplacementEvents = parseChatEvents(firstReplacementPreview.text);
+  const replacementSessionId = firstReplacementEvents.find((event) => event.type === "session")?.sessionId;
+  const firstReplacementApproval = firstReplacementEvents.find((event) => event.type === "approval_required");
+  if (typeof replacementSessionId !== "string" || !isRecord(firstReplacementApproval)) {
+    throw new Error("Initial replacement-preview flow failed");
+  }
+  const secondReplacementPreview = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({ sessionId: replacementSessionId, message: "Please generate a fresh preview." });
+  const secondReplacementEvents = parseChatEvents(secondReplacementPreview.text);
+  const secondReplacementApproval = secondReplacementEvents.find((event) => event.type === "approval_required");
+  if (!isRecord(secondReplacementApproval) ||
+      secondReplacementApproval.confirmationId === firstReplacementApproval.confirmationId) {
+    throw new Error("A later preview did not replace the active conversation approval");
+  }
+  const obsoletePreviewApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({
+      sessionId: replacementSessionId,
+      confirmationId: firstReplacementApproval.confirmationId,
+      decision: "approve",
+    });
+  if (obsoletePreviewApproval.status !== 409 ||
+      obsoletePreviewApproval.body.error?.code !== "CONFIRMATION_STALE") {
+    throw new Error("Superseded preview approval was not rejected");
+  }
+  const rejectedPreview = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({
+      sessionId: replacementSessionId,
+      confirmationId: secondReplacementApproval.confirmationId,
+      decision: "reject",
+    });
+  if (rejectedPreview.status !== 200 || rejectedPreview.body.type !== "approval_rejected") {
+    throw new Error("Explicit preview rejection did not cancel the approval");
+  }
+  const rejectedCheckout = await request(app)
+    .post("/api/orders/place")
+    .set({ Authorization: `Bearer ${replacementToken}` })
+    .send({ confirmationId: secondReplacementApproval.confirmationId });
+  if (
+    rejectedCheckout.status !== 409 ||
+    rejectedCheckout.body.error?.code !== "CONFIRMATION_STALE"
+  ) {
+    throw new Error("A rejected chat preview remained available for checkout");
+  }
+
+  const highValueChatToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru",
+  });
+  await request(app)
+    .post("/api/cart/budget-override")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({ maximumBudgetRupees: 2500, approvalText: "I authorize this budget limit" });
+  const highValueCart = await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({ dishId: "D0163", quantity: 10 });
+  if (highValueCart.status !== 201 || highValueCart.body.cart.bill.totalPaise <= 200000) {
+    throw new Error("High-value chat approval cart setup failed");
+  }
+  const highValuePreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({ message: "Show the exact order preview." });
+  const highValueEvents = parseChatEvents(highValuePreviewResponse.text);
+  const highValueSessionId = highValueEvents.find((event) => event.type === "session")?.sessionId;
+  const highValueApprovalRequired = highValueEvents.find((event) => event.type === "approval_required");
+  if (
+    typeof highValueSessionId !== "string" ||
+    !isRecord(highValueApprovalRequired) ||
+    highValueApprovalRequired.stage !== "order"
+  ) {
+    throw new Error("High-value initial preview approval was not required");
+  }
+  const highValueTokenUser = await prisma.authSession.findUniqueOrThrow({
+    where: { tokenHash: tokenHash(highValueChatToken) },
+    select: { userId: true },
+  });
+  if (await prisma.order.count({ where: { userId: highValueTokenUser.userId } }) !== 0) {
+    throw new Error("High-value order was placed before either explicit approval");
+  }
+  const firstHighApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({
+      sessionId: highValueSessionId,
+      confirmationId: highValueApprovalRequired.confirmationId,
+      decision: "approve",
+    });
+  if (
+    firstHighApproval.status !== 200 ||
+    firstHighApproval.body.type !== "approval_required" ||
+    firstHighApproval.body.stage !== "high_value" ||
+    await prisma.order.count({ where: { userId: highValueTokenUser.userId } }) !== 0
+  ) {
+    throw new Error("High-value initial approval did not require a second human confirmation");
+  }
+  const secondHighApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({
+      sessionId: highValueSessionId,
+      confirmationId: highValueApprovalRequired.confirmationId,
+      decision: "approve",
+    });
+  if (secondHighApproval.status !== 200 || secondHighApproval.body.type !== "order_placed") {
+    throw new Error("Second explicit high-value approval did not place the order");
+  }
+  const replayedHighApproval = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${highValueChatToken}` })
+    .send({
+      sessionId: highValueSessionId,
+      confirmationId: highValueApprovalRequired.confirmationId,
+      decision: "approve",
+    });
+  if (replayedHighApproval.status !== 409 || replayedHighApproval.body.error?.code !== "CHAT_APPROVAL_USED") {
+    throw new Error("High-value approval replay was not rejected");
+  }
+
+  const concurrentApprovalToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${concurrentApprovalToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const concurrentPreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${concurrentApprovalToken}` })
+    .send({ message: "Preview my cart." });
+  const concurrentPreviewEvents = parseChatEvents(concurrentPreviewResponse.text);
+  const concurrentSessionId = concurrentPreviewEvents.find((event) => event.type === "session")?.sessionId;
+  const concurrentApprovalEvent = concurrentPreviewEvents.find((event) => event.type === "approval_required");
+  if (typeof concurrentSessionId !== "string" || !isRecord(concurrentApprovalEvent)) {
+    throw new Error("Concurrent approval preview setup failed");
+  }
+  const concurrentApprovalPayload = {
+    sessionId: concurrentSessionId,
+    confirmationId: concurrentApprovalEvent.confirmationId,
+    decision: "approve",
+  };
+  const concurrentResponses = await Promise.all([
+    request(app)
+      .post("/api/chat/approval")
+      .set({ Authorization: `Bearer ${concurrentApprovalToken}` })
+      .send(concurrentApprovalPayload),
+    request(app)
+      .post("/api/chat/approval")
+      .set({ Authorization: `Bearer ${concurrentApprovalToken}` })
+      .send(concurrentApprovalPayload),
+  ]);
+  const concurrentUser = await prisma.authSession.findUniqueOrThrow({
+    where: { tokenHash: tokenHash(concurrentApprovalToken) },
+    select: { userId: true },
+  });
+  if (
+    concurrentResponses.filter((response) => response.status === 200).length !== 1 ||
+    concurrentResponses.filter((response) =>
+      response.status === 409 && response.body.error?.code === "CHAT_APPROVAL_USED"
+    ).length !== 1 ||
+    await prisma.order.count({ where: { userId: concurrentUser.userId } }) !== 1
+  ) {
+    throw new Error("Concurrent chat approvals did not produce exactly one checkout");
+  }
+
+  const expiredApprovalToken = await createIsolatedEvalUser({
+    diet: "veg", allergens: [], city: "Bengaluru", budget: 500,
+  });
+  await request(app)
+    .post("/api/cart/items")
+    .set({ Authorization: `Bearer ${expiredApprovalToken}` })
+    .send({ dishId: "D0151", quantity: 1 });
+  const expiredPreviewResponse = await request(app)
+    .post("/api/chat")
+    .set({ Authorization: `Bearer ${expiredApprovalToken}` })
+    .send({ message: "Preview my cart." });
+  const expiredPreviewEvents = parseChatEvents(expiredPreviewResponse.text);
+  const expiredSessionId = expiredPreviewEvents.find((event) => event.type === "session")?.sessionId;
+  const expiredApprovalEvent = expiredPreviewEvents.find((event) => event.type === "approval_required");
+  if (typeof expiredSessionId !== "string" || !isRecord(expiredApprovalEvent)) {
+    throw new Error("Expired approval preview setup failed");
+  }
+  const expiredConfirmation = await prisma.orderConfirmation.findUniqueOrThrow({
+    where: { confirmationId: expiredApprovalEvent.confirmationId as string },
+    select: { id: true },
+  });
+  await prisma.$transaction([
+    prisma.chatOrderApproval.update({
+      where: { orderConfirmationId: expiredConfirmation.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    }),
+    prisma.orderConfirmation.update({
+      where: { id: expiredConfirmation.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    }),
+  ]);
+  const expiredApprovalResponse = await request(app)
+    .post("/api/chat/approval")
+    .set({ Authorization: `Bearer ${expiredApprovalToken}` })
+    .send({
+      sessionId: expiredSessionId,
+      confirmationId: expiredApprovalEvent.confirmationId,
+      decision: "approve",
+    });
+  if (
+    expiredApprovalResponse.status !== 410 ||
+    expiredApprovalResponse.body.error?.code !== "CONFIRMATION_EXPIRED"
+  ) {
+    throw new Error("Expired chat approval was not rejected");
   }
 
   const commerceUser = await request(app).post("/api/eval/token").send({
@@ -1368,6 +1863,11 @@ async function main() {
     profileIsolation: "passed",
     evaluationTokens: "passed",
     chatStreamingMcpAndUserIsolation: "passed",
+    chatPreviewApprovalAndNoEarlyCheckout: "passed",
+    chatApprovalForeignReplayExpiryAndStaleness: "passed",
+    chatApprovalCartPriceProfileAndPreviewInvalidation: "passed",
+    chatApprovalAmbiguousRejectionAndConcurrency: "passed",
+    chatHighValueTwoStageApproval: "passed",
     revokedToken: "passed",
     invalidToken: "passed",
     restaurantSearchAndEta: "passed",

@@ -21,7 +21,7 @@ import {
   PlaceOrderSchema,
   CancelOrderSchema,
 } from "@twiggy/contracts";
-import { Diet, prisma } from "@twiggy/database";
+import { ChatOrderApprovalStatus, Diet, prisma } from "@twiggy/database";
 import { ApiError } from "./errors.js";
 import {
   issueSession,
@@ -43,7 +43,11 @@ import {
 } from "./commerce/service.js";
 import { cancelOrder, listOrders, placeOrder, trackOrder } from "./commerce/orders.js";
 import { createMcpRequestHandler } from "./mcp.js";
-import { createChatHandler, type ChatHandlerOptions } from "./chat.js";
+import {
+  createChatApprovalHandler,
+  createChatHandler,
+  type ChatHandlerOptions,
+} from "./chat.js";
 
 const datasetCities = new Set([
   "Bengaluru",
@@ -409,6 +413,13 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
   );
 
   app.post(
+    "/api/chat/approval",
+    requireAuth,
+    chatLimiter,
+    createChatApprovalHandler(),
+  );
+
+  app.post(
     "/api/auth/login",
     authLimiter,
     asyncRoute(async (req, res) => {
@@ -530,6 +541,18 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
       await prisma.orderConfirmation.updateMany({
         where: { userId: auth.userId, status: "PENDING" },
         data: { status: "INVALIDATED" },
+      });
+      await prisma.chatOrderApproval.updateMany({
+        where: {
+          userId: auth.userId,
+          status: {
+            in: [
+              ChatOrderApprovalStatus.AWAITING_ORDER,
+              ChatOrderApprovalStatus.AWAITING_HIGH_VALUE,
+            ],
+          },
+        },
+        data: { status: ChatOrderApprovalStatus.INVALIDATED },
       });
 
       const user = await publicUserById(auth.userId);

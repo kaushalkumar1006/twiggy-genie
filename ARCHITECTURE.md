@@ -9,19 +9,23 @@ The repository is a strict TypeScript pnpm monorepo:
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: reserved for the future Next.js frontend.
 
-Phases 3, 4A, and 5A are implemented. The frontend and the Phase 5B human approval gate remain out of scope.
+Phases 3, 4A, 5A, and 5B are implemented. The frontend remains out of scope.
 
 ## Authenticated MCP transport (Phase 4A)
 
 `POST /mcp` uses the official MCP TypeScript SDK's stateless Streamable HTTP transport behind the existing bearer-token middleware. Each request creates a fresh server and transport, capturing only the verified authenticated `userId` for tool handlers. The eight required tools expose typed schemas and structured results/errors, and delegate all policy and commerce mutations to the same services used by the REST API. No restaurant descriptions are returned. Cart add/set/remove edits preserve the existing saved and request-level restrictions; checkout still requires a current preview and separate approval for orders above ₹2,000. This phase does not add an AI agent or bypass commerce guardrails.
 
-## Streaming Genie agent (Phase 5A)
+## Streaming Genie agent and human approval (Phases 5A-5B)
 
-`POST /api/chat` is protected by the existing bearer middleware and returns validated SSE events for session creation, text deltas, MCP tool execution/results, preview presentation, errors, and completion. `ChatSession` and `ChatMessage` persist plain user/assistant text; session lookup always includes the verified user ID, and client-supplied model/tool history is not accepted.
+`POST /api/chat` is protected by the existing bearer middleware and returns validated SSE events for session creation, text deltas, MCP tool execution/results, preview presentation, approval requirements, order placement, errors, and completion. `ChatSession` and `ChatMessage` persist plain user/assistant text; session lookup always includes the verified user ID, and client-supplied model/tool history is not accepted.
 
-The Vercel AI SDK is configured for Gemini or OpenAI using server-side environment keys. For each turn the agent connects through the official Streamable HTTP MCP client and forwards the verified bearer token. Only the seven non-checkout commerce tools are exposed to the model; `place_order` is intentionally absent until the Phase 5B human approval gate. Existing MCP services remain authoritative for pricing, diet/allergen, budget, availability, ownership, and confirmation policies. Retrieved tool output and dataset text remain untrusted; the model is instructed to ground claims in tool results and may present a preview but cannot place an order.
+The Vercel AI SDK is configured for Gemini or OpenAI using server-side environment keys. For each turn the agent connects through the official Streamable HTTP MCP client and forwards the verified bearer token. Only the seven non-checkout commerce tools are exposed to the model; `place_order` and approval controls are not model tools. Retrieved tool output and dataset text remain untrusted.
 
-Provider-mocked unit and isolated-database integration tests are deterministic; they do not establish availability or behavior of a live LLM provider.
+When an MCP preview is returned, `ChatOrderApproval` binds its user, conversation, order confirmation, cart and version, exact paise total, preview snapshot, and expiry. A new preview replaces prior pending approval in that conversation. `/api/chat/approval` accepts only a validated human decision from the authenticated user; the chat endpoint accepts only exact allow-listed human approval/rejection phrases while a preview is pending. Ambiguous replies keep checkout pending, while model output and retrieved tool data never enter the approval classifier.
+
+Before accepting approval, the server rechecks confirmation state, cart version/content, current prices, profile policy, budget, and expiry. Cart/profile changes proactively invalidate pending approvals; price changes are caught by the current-price check. An atomic approval state transition protects against replay and concurrent checkout. Orders above ₹2,000 require a second explicit human approval before the existing high-value approval and checkout services run. Rejection invalidates the underlying preview.
+
+Provider-mocked unit and isolated-database integration tests are deterministic; they do not establish availability or behavior of a live LLM provider. `pnpm test:live:chat` runs a small opt-in provider flow against an isolated seeded schema and a fresh evaluation user.
 
 ## Data and ownership model
 
@@ -57,10 +61,11 @@ Order reads and cancellations are user-scoped. The simulator persists ordered li
 
 The seed validates the bundled official record counts, identifiers, restaurant references, and 25-dish-per-restaurant rule. It uses duplicate-skipping insertion for restaurant/dish records and refreshes only dish-allergen relationships; it never deletes users or commerce records. Restaurant descriptions and dish names remain untrusted text.
 
-The additive Phase 3 migration is deployed with Prisma `migrate deploy`; it does not reset the database. The database integration runner uses `TEST_DATABASE_URL` when configured, or a `twiggy_test` schema derived from `DATABASE_URL`. It explicitly refuses a test target identical to the main database/schema and limits cleanup to per-run test users, restoring any temporary test fixtures.
+The additive Prisma migrations are deployed with Prisma `migrate deploy`; they do not reset the database. The database integration runner uses `TEST_DATABASE_URL` when configured, or a `twiggy_test` schema derived from `DATABASE_URL`. It explicitly refuses a test target identical to the main database/schema and limits cleanup to per-run test users, restoring any temporary test fixtures. The live provider smoke test requires the Phase 5B migration and official seed to already exist in that isolated target; it never migrates or seeds the main schema.
 
 ## Verification coverage
 
 - Unit tests cover diet combinations, allergen aliases and uncertainty, ETA calculations, opening windows, and paise-based totals.
 - Database-backed integration tests use official seeded IDs to exercise authentication, isolation, search and ETA boundaries, diet/allergen rejections, closed and cross-city restaurants, cart budget/version behavior, stale/expired/replayed confirmations, concurrent placement, high-value approval, ownership, cancellation, and persisted lifecycle transitions.
+- Phase 5B database tests cover exact-preview approval, no checkout before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement invalidation, ambiguous replies, rejection, concurrent submissions, and two-stage high-value confirmation.
 - Exact requirements and verification evidence are tracked in [docs/phase3-requirements-traceability.md](docs/phase3-requirements-traceability.md).

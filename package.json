@@ -9,6 +9,7 @@
     "typecheck": "pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --filter @twiggy/contracts typecheck && pnpm --filter @twiggy/database typecheck && pnpm --filter @twiggy/server typecheck",
     "test": "node --test tests && pnpm --filter @twiggy/contracts test && pnpm --filter @twiggy/database test && pnpm --filter @twiggy/server test",
     "test:integration:db": "pnpm --filter @twiggy/server test:integration:db",
+    "test:live:chat": "pnpm --filter @twiggy/server test:live:chat",
     "db:generate": "pnpm --filter @twiggy/database db:generate",
     "db:migrate": "pnpm --filter @twiggy/database db:migrate",
     "db:deploy": "pnpm --filter @twiggy/database db:deploy",
