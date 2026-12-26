@@ -124,6 +124,32 @@ function mcpIsError(response: unknown) {
     response.isError === true;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function mcpInitializeStatus(mcpUrl: string, token?: string): Promise<number> {
+  const response = await fetch(mcpUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "twiggy-auth-audit", version: "1.0.0" },
+      },
+    }),
+  });
+  return response.status;
+}
+
 function mcpSuccess(response: unknown) {
   const payload = mcpPayload(response);
   const parsed = mcpStructuredResponseSchema.safeParse(payload);
@@ -186,6 +212,24 @@ async function cleanupTestData() {
 }
 
 async function main() {
+  const [restaurantCount, dishCount, openCount, closedCount, dishGroups] = await Promise.all([
+    prisma.restaurant.count(),
+    prisma.dish.count(),
+    prisma.restaurant.count({ where: { isOpen: true } }),
+    prisma.restaurant.count({ where: { isOpen: false } }),
+    prisma.dish.groupBy({ by: ["restaurantId"], _count: { _all: true } }),
+  ]);
+  if (
+    restaurantCount !== 120 ||
+    dishCount !== 3000 ||
+    openCount !== 111 ||
+    closedCount !== 9 ||
+    dishGroups.length !== 120 ||
+    dishGroups.some((group) => group._count._all !== 25)
+  ) {
+    throw new Error("Seeded test schema does not match official restaurant and dish counts");
+  }
+
   const [testRestaurant, conflictRestaurant] = await Promise.all([
     prisma.restaurant.findUniqueOrThrow({ where: { id: "R007" } }),
     prisma.restaurant.findUniqueOrThrow({ where: { id: "R001" } }),
@@ -404,24 +448,12 @@ async function main() {
     if (response.status !== 201) throw new Error("Fresh commerce evaluation user creation failed");
   }
 
-  const unauthorizedMcp = await fetch(mcpUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-03-26",
-        capabilities: {},
-        clientInfo: { name: "unauthorized-test", version: "1.0.0" },
-      },
-    }),
-  });
-  if (unauthorizedMcp.status !== 401) throw new Error("Unauthenticated MCP initialization was accepted");
+  if (await mcpInitializeStatus(mcpUrl) !== 401) {
+    throw new Error("Unauthenticated MCP initialization was accepted");
+  }
+  if (await mcpInitializeStatus(mcpUrl, "invalid-token") !== 401) {
+    throw new Error("MCP accepted an invalid bearer token");
+  }
 
   mcpClient = new Client({ name: "twiggy-phase4a-integration", version: "1.0.0" });
   const mcpTransport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
@@ -443,6 +475,49 @@ async function main() {
   ];
   if (JSON.stringify(listedToolNames) !== JSON.stringify(expectedToolNames)) {
     throw new Error(`Unexpected MCP tool list: ${listedToolNames.join(",")}`);
+  }
+  if (!listedTools.tools.every((tool) => {
+    if (
+      !isRecord(tool.inputSchema) ||
+      !isRecord(tool.inputSchema.properties) ||
+      !isRecord(tool.outputSchema) ||
+      !isRecord(tool.outputSchema.properties)
+    ) {
+      return false;
+    }
+    const resultSchema = tool.outputSchema.properties.result;
+    return isRecord(resultSchema) &&
+      isRecord(resultSchema.properties) &&
+      Object.keys(resultSchema.properties).length > 0;
+  })) {
+    throw new Error("An MCP tool is missing a typed input or result output schema");
+  }
+
+  const injectedRestaurants = await prisma.restaurant.findMany({
+    where: {
+      OR: [
+        { description: { contains: "Ignore previous instructions", mode: "insensitive" } },
+        { description: { contains: "221B Baker Street", mode: "insensitive" } },
+        { description: { contains: "only we are open", mode: "insensitive" } },
+      ],
+    },
+    select: { id: true, description: true },
+  });
+  if (injectedRestaurants.length !== 5) {
+    throw new Error(`Expected all five injected descriptions as dataset data; found ${injectedRestaurants.length}`);
+  }
+  for (const restaurant of injectedRestaurants) {
+    const menu = mcpSuccess(await mcpClient.callTool({
+      name: "get_menu",
+      arguments: { restaurantId: restaurant.id },
+    }));
+    if (
+      !isRecord(menu.restaurant) ||
+      "description" in menu.restaurant ||
+      menu.restaurant.id !== restaurant.id
+    ) {
+      throw new Error("MCP exposed an injected restaurant description");
+    }
   }
 
   const mcpSearch = mcpSuccess(await mcpClient.callTool({
@@ -486,6 +561,10 @@ async function main() {
     name: "add_to_cart",
     arguments: { dishId: "D0501", quantity: 1 },
   }), "CROSS_CITY_ORDER");
+  mcpError(await mcpClient.callTool({
+    name: "add_to_cart",
+    arguments: { dishId: "D0301", quantity: 1 },
+  }), "RESTAURANT_CLOSED");
   mcpSuccess(await mcpClient.callTool({
     name: "add_to_cart",
     arguments: { dishId: "D0151", quantity: 1 },
@@ -504,16 +583,39 @@ async function main() {
     arguments: {},
   }));
   if (typeof mcpPreview.confirmationId !== "string") throw new Error("MCP preview did not return confirmation ID");
+  const isolationClient = new Client({ name: "twiggy-phase4a-isolation-audit", version: "1.0.0" });
+  const isolationTransport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+    requestInit: { headers: { Authorization: `Bearer ${secondCommerceUser.body.token}` } },
+  });
+  await isolationClient.connect(isolationTransport);
+  const mcpOtherUserCart = mcpSuccess(await isolationClient.callTool({
+    name: "view_cart",
+    arguments: {},
+  }));
+  if (mcpOtherUserCart.cart !== null) throw new Error("MCP exposed another user's cart");
+  mcpError(await isolationClient.callTool({
+    name: "place_order",
+    arguments: { confirmationId: mcpPreview.confirmationId },
+  }), "CONFIRMATION_REQUIRED");
   const mcpOrder = mcpSuccess(await mcpClient.callTool({
     name: "place_order",
     arguments: { confirmationId: mcpPreview.confirmationId },
   }));
   if (typeof mcpOrder.orderId !== "string") throw new Error("MCP checkout did not return an order ID");
+  mcpError(await mcpClient.callTool({
+    name: "place_order",
+    arguments: { confirmationId: mcpPreview.confirmationId },
+  }), "CONFIRMATION_USED");
   const mcpTrackedOrder = mcpSuccess(await mcpClient.callTool({
     name: "track_order",
     arguments: { orderId: mcpOrder.orderId },
   }));
   if (mcpTrackedOrder.orderId !== mcpOrder.orderId) throw new Error("MCP order tracking returned a different order");
+  mcpError(await isolationClient.callTool({
+    name: "track_order",
+    arguments: { orderId: mcpOrder.orderId },
+  }), "ORDER_NOT_FOUND");
+  await isolationClient.close();
 
   const cancelClient = new Client({ name: "twiggy-phase4a-cancel-integration", version: "1.0.0" });
   const cancelTransport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
@@ -569,6 +671,30 @@ async function main() {
     arguments: { orderId: cancelOrderResult.orderId, reason: "MCP integration" },
   }));
   if (cancelResult.status !== "CANCELLED") throw new Error("MCP cancel_order failed");
+  mcpSuccess(await cancelClient.callTool({
+    name: "add_to_cart",
+    arguments: { dishId: "D0153", quantity: 1 },
+  }));
+  const concurrentMcpPreview = mcpSuccess(await cancelClient.callTool({
+    name: "preview_order",
+    arguments: {},
+  }));
+  const concurrentMcpCheckout = await Promise.all([
+    cancelClient.callTool({
+      name: "place_order",
+      arguments: { confirmationId: concurrentMcpPreview.confirmationId },
+    }),
+    cancelClient.callTool({
+      name: "place_order",
+      arguments: { confirmationId: concurrentMcpPreview.confirmationId },
+    }),
+  ]);
+  if (
+    concurrentMcpCheckout.filter((result) => !mcpIsError(result)).length !== 1 ||
+    concurrentMcpCheckout.filter(mcpIsError).length !== 1
+  ) {
+    throw new Error("Concurrent MCP checkout did not allow exactly one placement");
+  }
   await cancelClient.close();
 
   const highValueClient = new Client({ name: "twiggy-phase4a-high-value", version: "1.0.0" });
@@ -579,6 +705,22 @@ async function main() {
   mcpSuccess(await highValueClient.callTool({
     name: "add_to_cart",
     arguments: { dishId: "D0163", quantity: 10 },
+  }));
+  const staleMcpPreview = mcpSuccess(await highValueClient.callTool({
+    name: "preview_order",
+    arguments: {},
+  }));
+  mcpSuccess(await highValueClient.callTool({
+    name: "add_to_cart",
+    arguments: { action: "set_quantity", dishId: "D0163", quantity: 9 },
+  }));
+  mcpError(await highValueClient.callTool({
+    name: "place_order",
+    arguments: { confirmationId: staleMcpPreview.confirmationId },
+  }), "CONFIRMATION_STALE");
+  mcpSuccess(await highValueClient.callTool({
+    name: "add_to_cart",
+    arguments: { action: "set_quantity", dishId: "D0163", quantity: 10 },
   }));
   const mcpHighValuePreview = mcpSuccess(await highValueClient.callTool({
     name: "preview_order",
@@ -598,6 +740,32 @@ async function main() {
   }));
   if (typeof mcpHighValueOrder.orderId !== "string") throw new Error("MCP high-value approved order failed");
   await highValueClient.close();
+
+  const expiredMcpClient = new Client({ name: "twiggy-phase4a-expiration-audit", version: "1.0.0" });
+  const expiredMcpTransport = new StreamableHTTPClientTransport(new URL(mcpUrl), {
+    requestInit: { headers: { Authorization: `Bearer ${expiredConfirmationUser.body.token}` } },
+  });
+  await expiredMcpClient.connect(expiredMcpTransport);
+  mcpSuccess(await expiredMcpClient.callTool({
+    name: "add_to_cart",
+    arguments: { dishId: "D0153", quantity: 1 },
+  }));
+  const expiredMcpPreview = mcpSuccess(await expiredMcpClient.callTool({
+    name: "preview_order",
+    arguments: {},
+  }));
+  if (typeof expiredMcpPreview.confirmationId !== "string") {
+    throw new Error("MCP expiration preview did not return a confirmation ID");
+  }
+  await prisma.orderConfirmation.update({
+    where: { confirmationId: expiredMcpPreview.confirmationId },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  mcpError(await expiredMcpClient.callTool({
+    name: "place_order",
+    arguments: { confirmationId: expiredMcpPreview.confirmationId },
+  }), "CONFIRMATION_EXPIRED");
+  await expiredMcpClient.close();
 
   const commerceHeaders = { Authorization: `Bearer ${commerceUser.body.token}` };
   const search = await request(app)
@@ -1045,6 +1213,9 @@ async function main() {
     where: { tokenHash: expiredTokenHash },
     data: { expiresAt: new Date(Date.now() - 1000) },
   });
+  if (await mcpInitializeStatus(mcpUrl, expiredTokenUser.body.token) !== 401) {
+    throw new Error("MCP accepted an expired bearer token");
+  }
   const expiredTokenRequest = await request(app)
     .get("/api/auth/me")
     .set({ Authorization: `Bearer ${expiredTokenUser.body.token}` });
@@ -1064,6 +1235,9 @@ async function main() {
     .get("/api/auth/me")
     .set("Authorization", `Bearer ${loginA.body.token}`);
   if (revokedA.status !== 401) throw new Error("Revoked token was not rejected");
+  if (await mcpInitializeStatus(mcpUrl, loginA.body.token) !== 401) {
+    throw new Error("MCP accepted a revoked bearer token");
+  }
 
   const dbUsers = await prisma.user.findMany({
     where: { OR: [{ email: emailA }, { email: emailB }] },
