@@ -102,6 +102,22 @@ Phase 5 live verification is complete: `pnpm test:live:chat` returned `status=pa
 
 The responsive Next.js App Router app supports signup/login, editing saved profile preferences, streaming authenticated chat with visible MCP activity, server-returned restaurant/dish results, and an authoritative cart with quantity edits/removal. Select **Review order** in the cart, verify quantities and total, then reject or confirm. Above INR 2,000 a separate second confirmation is required. Request another preview after edits or expiry. The latest order timeline refreshes from the server until delivery or cancellation. Cancellation is available only while placed or accepted. The stream parser validates each event against the shared Zod contract.
 
+## Phase 7A evaluation
+
+Run from the repository root after building contracts and database. The plan needs no credentials. Other modes require the existing migrated and seeded PostgreSQL `twiggy_test` schema. The runner derives it from DATABASE_URL or accepts TEST_DATABASE_URL explicitly targeting that schema. It does not migrate, seed, reset or delete users.
+
+```powershell
+pnpm eval
+pnpm eval --mode=security --fixed-hours
+pnpm eval --mode=mock --count=1 --fixed-hours
+# Phase 7B only: calls the configured provider, incurs usage
+pnpm eval --mode=live --count=25 --fixed-hours
+```
+
+Count is 1-40. Fixed hours evaluate availability at 13:00 IST without editing records; omit for actual hours. Mock mode exercises authenticated search without generating an answer: a failed intent is expected. Security mode is a separate deterministic integration check. Live mode uses the chat provider configuration above. No mode sends human approvals.
+
+Each batch checkpoints JSON, CSV and Markdown under `eval-results/<mode>.*` after each case, replacing that mode's previous output. Archive prior runs before repeating. Inspect success rate and audit coverage, not just exit status: infrastructure errors and observed violations set a nonzero exit; unmet expectations are reported separately. See [scoring](ARCHITECTURE.md#evaluation-evidence) for limitations.
+
 ## Verification
 
 ```powers

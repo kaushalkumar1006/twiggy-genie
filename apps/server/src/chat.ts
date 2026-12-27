@@ -32,6 +32,7 @@ const CHAT_HISTORY_LIMIT = 24;
 type ConnectedGenieMcpClient = GenieMcpClient & { connect(): Promise<void> };
 
 export interface ChatHandlerOptions {
+  observeUsage?: (userId: string, usage: { input: number; output: number } | null) => void;
   modelFactory?: () => LanguageModel;
   mcpClientFactory?: (endpoint: string, authorization: string) => ConnectedGenieMcpClient;
 }
@@ -294,6 +295,7 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
           },
           abortSignal: abortController.signal,
         });
+        options.observeUsage?.(auth.userId, turn.usage);
         if (turn.text && !turn.providerFailed && !abortController.signal.aborted) {
           await persistAssistantMessage(session.id, turn.text);
         }

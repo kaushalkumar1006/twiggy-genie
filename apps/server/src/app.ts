@@ -202,6 +202,7 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
         });
       }
 
+      res.locals.signupStage = "lookup";
       const existing = await prisma.user.findUnique({
         where: { email: body.email },
         select: { id: true },
@@ -210,7 +211,9 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
         throw new ApiError(409, "CONFLICT", "An account with this email already exists");
       }
 
+      res.locals.signupStage = "hash";
       const passwordHash = await bcrypt.hash(body.password, 12);
+      res.locals.signupStage = "create";
       const user = await prisma.user.create({
         data: {
           email: body.email,
@@ -242,7 +245,9 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
           },
         },
       });
+      res.locals.signupStage = "session";
       const issued = await issueSession(user.id);
+      res.locals.signupStage = "profile";
       const publicUser = await publicUserById(user.id);
       res.status(201).json({
         token: issued.token,
@@ -628,9 +633,9 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
       return;
     }
     if (process.env.NODE_ENV !== "test") {
-      const code: unknown = error?.code;
+      const code: unknown = error?.code ?? error?.errorCode;
       console.error("Unhandled server error", {
-        method: _req.method, route: _req.route?.path,
+        method: _req.method, route: _req.route?.path, stage: res.locals.signupStage,
         code: typeof code === "string" && /^P\d{4}$/.test(code) ? code : "UNKNOWN",
       });
     }

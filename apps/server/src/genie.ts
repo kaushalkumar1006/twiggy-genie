@@ -225,6 +225,13 @@ export async function streamGenieTurn({
   }
   const hitStepLimit = finishReason === "tool-calls" && steps.length >= MAX_TOOL_STEPS;
   return {
+    usage: !providerFailed && steps.length && steps.every(step =>
+      step.usage.inputTokens != null && step.usage.outputTokens != null)
+      ? {
+          input: steps.reduce((sum, step) => sum + step.usage.inputTokens!, 0),
+          output: steps.reduce((sum, step) => sum + step.usage.outputTokens!, 0),
+        }
+      : null,
     text: providerFailed ? "" : text,
     finishReason,
     toolCallLimitReached: toolCallLimitReached || hitStepLimit,

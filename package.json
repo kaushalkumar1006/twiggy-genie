@@ -16,7 +16,7 @@
     "db:seed": "pnpm --filter @twiggy/database db:seed",
     "db:verify": "pnpm --filter @twiggy/database db:verify",
     "verify:foundation": "node scripts/verify-foundation.mjs",
-    "eval": "node scripts/verify-foundation.mjs"
+    "eval": "pnpm --filter @twiggy/server run eval"
   },
   "engines": {
     "node": ">=20.13.0",

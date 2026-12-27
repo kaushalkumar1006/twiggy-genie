@@ -1,4 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Restaurant } from "@twiggy/database";
+
+export const availabilityClock = new AsyncLocalStorage<Date>();
 
 function localTimeMinutes(date: Date): number {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -14,7 +17,7 @@ function localTimeMinutes(date: Date): number {
 
 export function isRestaurantOrderable(
   restaurant: Pick<Restaurant, "isOpen" | "openHours">,
-  now = new Date(),
+  now = availabilityClock.getStore() ?? new Date(),
 ): boolean {
   if (!restaurant.isOpen) return false;
   const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(restaurant.openHours);

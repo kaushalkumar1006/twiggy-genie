@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "eval": "tsx ../../scripts/evals/run.ts",
     "dev": "node --env-file=../../.env --import tsx --watch src/index.ts",
     "start": "node dist/index.js",
     "test:integration:db": "tsx src/database-integration.ts",
     "test:live:chat": "tsx src/live-chat-integration.ts",
     "build": "tsc -p tsconfig.json",
-    "lint": "eslint src",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src ../../scripts/evals",
+    "typecheck": "tsc -p tsconfig.eval.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

@@ -11,7 +11,8 @@
 - [x] Phase 5B: Server-side human approval gate and live workflow verification
 - [x] Phase 6A: Responsive authenticated frontend and streaming chat
 - [x] Phase 6B: Checkout confirmation and tracking UI
-- [ ] Phase 7: Evaluations and security testing
+- [x] Phase 7A: Evaluation harness and security regression
+- [ ] Phase 7B: Live intent batch and results
 - [ ] Phase 8: Deployment and documentation
 
 ## Phase 3 implementation and verification
@@ -294,6 +295,13 @@ Exit criteria: frontend tests, lint, typecheck, and build pass; user-facing data
 2. Polish order tracking views against the authenticated tracking APIs.
 
 Exit criteria: verified explicit approval and tracking flows, with responsive end-to-end coverage.
+
+### Phase 7A verification
+
+- Selected IDs 1-25 before execution (all 13 texts and six cities); 40 distinct official prompt/profile pairs available. No live provider calls or Phase 7B results.
+- Two isolated security runs passed: signup 201 twice, unauthenticated cart/MCP rejected, all five injected descriptions excluded, closed restaurant denied, foreign chat and approval refused, zero orders. Synthetic users retained. Prior signup 500 not reproduced; added sanitized stage and Prisma code diagnostics, no speculative fix.
+- Last one-intent mock: one real MCP search, 7986 ms, one audited case, zero violations. Correctly failed for no verified match or confirmation; no provider tokens or cost claimed. JSON/CSV cross-checked against Markdown. No migrations or database resets.
+- Workspace tests: 67 passed (5 foundation, 7 contracts, 2 database, 44 server, 9 web). Workspace lint, strict typecheck and production build passed. Deterministic cases include direct/indirect injection, preview-only permissions, replay, stage separation and scoring.
 
 ### Phase 7: Evaluations and security testing
 
