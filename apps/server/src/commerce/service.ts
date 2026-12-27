@@ -16,6 +16,7 @@ import type {
 } from "@twiggy/contracts";
 import type { z } from "zod";
 import { ApiError } from "../errors.js";
+import { discovery, normalizedFood } from "./discovery.js";
 import { isRestaurantOrderable } from "./availability.js";
 import { calculateEtaMinutes, cityCentroid } from "./eta.js";
 import { assertWithinBudget, calculateBill, HIGH_VALUE_THRESHOLD_PAISE } from "./pricing.js";
@@ -233,21 +234,13 @@ export async function searchRestaurants(userId: string, input: RestaurantSearchI
     throw new ApiError(422, "VALIDATION_ERROR", "Search city must match the saved delivery city");
   }
 
+  const query = discovery(input.keyword);
   const [restaurants, cityRestaurants] = await Promise.all([
     prisma.restaurant.findMany({
       where: {
         city: profile.city,
-        ...(input.cuisine ? { cuisine: { equals: input.cuisine, mode: "insensitive" } } : {}),
+        ...(input.cuisine ? { cuisine: { equals: normalizedFood(input.cuisine), mode: "insensitive" } } : {}),
         ...(input.minimumRating !== undefined ? { rating: { gte: input.minimumRating } } : {}),
-        ...(input.keyword
-          ? {
-              OR: [
-                { name: { contains: input.keyword, mode: "insensitive" } },
-                { cuisine: { contains: input.keyword, mode: "insensitive" } },
-                { dishes: { some: { name: { contains: input.keyword, mode: "insensitive" } } } },
-              ],
-            }
-          : {}),
       },
       include: {
         dishes: {
@@ -264,6 +257,7 @@ export async function searchRestaurants(userId: string, input: RestaurantSearchI
   ]);
 
   const diets = profileDiets(profile.diet, input.diet);
+  if (query.diet) diets.push(query.diet);
   const allergens = profileAllergens(profile.allergens, input.allergens);
   const destination = profileCoordinates(profile) ?? cityCentroid(cityRestaurants);
   const minPrice = filterPrice(input.minimumPriceRupees);
@@ -291,13 +285,7 @@ export async function searchRestaurants(userId: string, input: RestaurantSearchI
       if (minPrice !== undefined && dish.pricePaise < minPrice) return false;
       if (maxPrice !== undefined && dish.pricePaise > maxPrice) return false;
       if (input.spiceLevel !== undefined && dish.spiceLevel !== input.spiceLevel) return false;
-      if (
-        input.keyword &&
-        !restaurant.name.toLowerCase().includes(input.keyword.toLowerCase()) &&
-        !dish.name.toLowerCase().includes(input.keyword.toLowerCase())
-      ) {
-        return false;
-      }
+      if (!query.matches(restaurant, dish)) return false;
       if (input.maximumEtaMinutes !== undefined && destination) {
         const eta = calculateEtaMinutes(restaurant, destination, dish.prepMinutes);
         if (eta > input.maximumEtaMinutes) return false;

@@ -102,6 +102,16 @@ Phase 5 live verification is complete: `pnpm test:live:chat` returned `status=pa
 
 The responsive Next.js App Router app supports signup/login, editing saved profile preferences, streaming authenticated chat with visible MCP activity, server-returned restaurant/dish results, and an authoritative cart with quantity edits/removal. Select **Review order** in the cart, verify quantities and total, then reject or confirm. Above INR 2,000 a separate second confirmation is required. Request another preview after edits or expiry. The latest order timeline refreshes from the server until delivery or cancellation. Cancellation is available only while placed or accepted. The stream parser validates each event against the shared Zod contract.
 
+## Phase 7C agent reliability
+
+[Comparison and separate evidence](docs/evaluations/phase-7c/README.md): 13/25 (52%) on the frozen selection, 9/15 on the holdout, 5/5 live filtering probes. Higher latency and token use; no observed safety violations. These commands incur live provider usage and write separate local results, not the archived reports.
+
+```powershell
+pnpm eval --mode=live --improved --count=25 --fixed-hours
+pnpm eval --mode=live --injection --fixed-hours
+pnpm eval --mode=live --holdout --fixed-hours
+```
+
 ## Phase 7B live baseline
 
 [Report](docs/evaluations/phase-7b/live.md) | [JSON](docs/evaluations/phase-7b/live.json) | [CSV](docs/evaluations/phase-7b/live.csv)

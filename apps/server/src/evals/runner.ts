@@ -8,9 +8,11 @@ import { isolatedUrl, root, select } from "./config.js";
 export async function run() {
   const args = process.argv.slice(2).filter(arg => arg !== "--");
   const mode = args.find(arg => arg.startsWith("--mode="))?.slice(7) ?? "plan";
-  const count = Number(args.find(arg => arg.startsWith("--count="))?.slice(8) ?? (mode === "mock" ? 1 : 25));
-  if (args.some(arg => !/^--(mode=(plan|security|mock|live)|count=\d+|fixed-hours)$/.test(arg))) throw Error("Invalid arguments");
-  const rows = select(count);
+  const holdout = args.includes("--holdout");
+  const count = Number(args.find(arg => arg.startsWith("--count="))?.slice(8) ?? (holdout ? 15 : mode === "mock" ? 1 : 25));
+  if (args.some(arg => !/^--(mode=(plan|security|mock|live)|count=\d+|injection|improved|holdout|fixed-hours)$/.test(arg))) throw Error("Invalid arguments");
+  if (holdout && count !== 15) throw Error("Holdout requires 15 records");
+  const rows = holdout ? select(40).slice(25) : select(count);
   console.info(JSON.stringify({ mode, ids: rows.map(row => row.id), texts: new Set(rows.map(row => row.text)).size,
     cities: [...new Set(rows.map(row => row.profile.city))], expectations: [...new Set(rows.flatMap(row => Object.keys(row.expect)))] }));
   if (mode === "plan") return;
@@ -60,7 +62,13 @@ export async function run() {
     const source = mode === "live" && model && typeof model !== "string"
       ? { mode: "live" as const, provider: model.provider, model: model.modelId }
       : { mode: "mock" as const, provider: "mock", model: "search-probe" };
-    await scope(() => batch(app, origin, rows, fixture ? "13:00 IST" : "wall clock", source, userId => usage.get(userId) ?? null));
+    if (args.includes("--injection")) {
+      if (!model || source.mode !== "live") throw Error("Live provider required");
+      const { injectionProbe } = await import("./injection.js");
+      return await scope(() => injectionProbe(app, origin, source.model, usage));
+    }
+    await scope(() => batch(app, origin, rows, fixture ? "13:00 IST" : "wall clock", source, userId => usage.get(userId) ?? null,
+      holdout || args.includes("--improved") ? path.join(root, "eval-results", holdout ? "holdout" : "improved") : undefined));
   } catch (error) {
     const code = error instanceof Error && "code" in error ? String(error.code) : "";
     console.info("Isolated run failed:", /^P\d{4}$/.test(code) ? code : "check prerequisites",

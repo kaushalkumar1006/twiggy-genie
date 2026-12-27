@@ -85,3 +85,9 @@ The scorer checks database dishes, quantities, prices, diets, unknown or exclude
 Latency runs from user provisioning through the chat response, excluding pacing and audit. Tool counts use streamed starts. Usage sums SDK step input/output tokens per authenticated user only when complete; missing samples are excluded from token means and counted separately. Cost stays unavailable without verified pricing.
 
 The [Phase 7B baseline](docs/evaluations/phase-7b/live.md) retains all 25 scored rows, including two tool-limit failures. Percentiles use nearest rank. A provider 429 or quota signal is classified separately and stops further intents after the affected case is audited and checkpointed. No automatic resume or approval is performed.
+
+## Phase 7C discovery
+
+Search loads restaurants in the saved city with applicable rating/cuisine filters, then tokenizes Unicode venue, cuisine and dish names, including common Hindi and Hinglish aliases. Generic meal words fall back to filtered menu discovery. Light and spicy are spice-level heuristics, not nutrition claims. Numbered venue queries require the complete normalized name. Saved and requested policy, price, availability and ETA checks remain server-side.
+
+Within a turn the agent reuses exact successful discovery reads, receives bounded candidates and filters menu context against compatible search IDs. Full tool events still reach the UI and unchanged evaluator. The model gets six steps but still at most eight MCP calls. An exhausted silent turn emits a recovery message. Order requests seek a preview, never approval; add-only requests remain distinct. See [live limitations](docs/evaluations/phase-7c/README.md).

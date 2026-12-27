@@ -476,3 +476,14 @@ it("recognizes provider quota errors wrapped by SDK retries without exposing the
   expect(providerLimited(new Error("RESOURCE_EXHAUSTED"))).toBe(true);
   expect(providerLimited({ statusCode: 503 })).toBe(false);
 });
+
+it("reuses repeated reads and gives a truthful response at step exhaustion", async () => {
+  const client = mockMcpClient();
+  client.callTool.mockResolvedValue({ content: [], structuredContent: { ok: true, result: { items: [] } } });
+  const model = new MockLanguageModelV3({ doStream: Array.from({ length: 6 }, (_, i) =>
+    modelResponse([{ type: "tool-call", toolCallId: String(i), toolName: "search_restaurants", input: "{}" }], "tool-calls")) });
+  const turn = await streamGenieTurn({ model, mcpClient: client, messages: [{role: "user", content: "Find food"}], emit: () => undefined });
+  expect(client.callTool).toHaveBeenCalledTimes(1);
+  expect(turn.toolCallLimitReached).toBe(true);
+  expect(turn.text).toContain("no checkout");
+});

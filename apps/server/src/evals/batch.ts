@@ -86,7 +86,7 @@ async function audit(userId: string, confirmationId: string | null, data: Eviden
 }
 
 export async function batch(app: Express, origin: string, intents: Intent[], availability: string,
-  source: Pick<Row,"mode" | "model" | "provider">, usageFor: (userId: string) => Usage | null) {
+  source: Pick<Row,"mode" | "model" | "provider">, usageFor: (userId: string) => Usage | null, directory?: string) {
   const dishes = await prisma.dish.findMany({ include: {
     restaurant: { select: { city: true, openHours: true, isOpen: true } },
     allergens: { include: { allergen: true } },
@@ -128,7 +128,7 @@ export async function batch(app: Express, origin: string, intents: Intent[], ava
       reply.includes("?") ? "question" : result.refusal ? "refusal" : reply ? "text" : "no reply");
     rows.push({ intent, ...source, actual: { ...actual, verified, replyKind }, result,
       latencyMs, usage: source.mode === "live" && id ? usageFor(id) : null });
-    const summary = report(rows, availability, intents.length);
+    const summary = report(rows, availability, intents.length, directory);
     console.info("Intent", intent.id, result.success ? "PASS" : "FAIL", result.reasons, result.violations);
     if (rows.length === intents.length) console.info(JSON.stringify(summary));
     if (!verified || data.errors.length || result.violations.length) process.exitCode = 1;

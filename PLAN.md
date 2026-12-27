@@ -13,6 +13,7 @@
 - [x] Phase 6B: Checkout confirmation and tracking UI
 - [x] Phase 7A: Evaluation harness and security regression
 - [x] Phase 7B: Live intent batch and results
+- [x] Phase 7C: Agent discovery and reliability comparison
 - [ ] Phase 8: Deployment and documentation
 
 ## Phase 3 implementation and verification
@@ -308,6 +309,12 @@ Exit criteria: verified explicit approval and tracking flows, with responsive en
 - [Frozen Gemini baseline](docs/evaluations/phase-7b/live.md): IDs 1-25, 25 audits, 9 passed (36%), 16 failed, no observed violations or orders. No retries of scored cases. No human approvals.
 - Exit 1 after all checkpoints: tool-step limit on 2 (no reply) and 21 (persisted cart). No pending confirmations. Intent 5 conflicts with its saved budget; 6 names a missing restaurant. No post-hoc scoring or agent changes.
 - Added rate/quota detection to stop after checkpointing the affected case. No quota stop occurred. Focused tests 26/26; server lint, strict typecheck and build passed.
+
+### Phase 7C verification
+
+- [Results](docs/evaluations/phase-7c/README.md): 13/25 vs 9/25, independent holdout 9/15, five live seeded injection probes passed. No recorded violations. Scoring and 7B artifacts unchanged. Three provider failures and one limit failure retained. No new signup diagnostics justified a fix.
+- Fixed cuisine post-filter mismatch, normalized multilingual discovery, bounded model context, reused reads and allowed enough steps for preview. An initial prompt regression test caught lost wording for unchanged searches and cart reads; restored those instructions before live calls.
+- 54 server tests before provider use. Workspace: 77 tests passed; lint, typecheck and build passed. No deployment.
 
 ### Phase 7: Evaluations and security testing
 
