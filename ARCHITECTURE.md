@@ -9,11 +9,11 @@ The repository is a strict TypeScript pnpm monorepo:
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: Next.js App Router frontend with Tailwind styling.
 
-Phases 3, 4A, 5A, 5B, and 6A are implemented. Phase 6B checkout and tracking UI polish remain out of scope.
+Phases 3, 4A, 5A, 5B, 6A and 6B are implemented.
 
-## Web application (Phase 6A)
+## Web application (Phases 6A and 6B)
 
-The frontend uses Next.js App Router, React, and Tailwind. Its same-origin `/api/*` rewrite targets the Express API, so browser requests use the existing authenticated endpoints and SSE contract. Opaque bearer tokens are stored in tab-scoped `sessionStorage`, never serialized into HTML or exposed to model/database credentials. The UI reads server-backed profile, restaurant, menu, and cart data; cart edits call the existing REST endpoints and totals are only displayed from server responses. Chat events are validated using the shared `ChatStreamEventSchema`; untrusted names are rendered as escaped text. Preview and approval-required events are display-only until Phase 6B. The proxy allows 120 seconds of inactivity between upstream responses. An EOF without a final done or error event is an interruption, not success. Cart reads after tool calls, stream completion and manual edits use a request sequence so older responses cannot overwrite newer reads.
+The frontend uses Next.js App Router, React, and Tailwind. Its same-origin `/api/*` rewrite targets the Express API, so browser requests use the existing authenticated endpoints and SSE contract. Opaque bearer tokens are stored in tab-scoped `sessionStorage`, never serialized into HTML or exposed to model/database credentials. The UI reads server-backed profile, restaurant, menu, and cart data; cart edits call the existing REST endpoints and totals are only displayed from server responses. Chat events are validated using the shared `ChatStreamEventSchema`; untrusted names are rendered as escaped text. Review order uses an exact chat command to call the validated preview service and bind an approval without a model call. Other clear preview-only turns exclude cart edits and cancellation from the executable MCP tool set. Human decisions carry the server stage; replaying stage one cannot satisfy stage two. The UI locks in-flight decisions, checks expiry and cart contents, and reconciles uncertain outcomes against authenticated orders and cart reads. Tracking renders persisted status events and polls the latest order until terminal; cancellation remains server-enforced. The proxy allows 120 seconds of inactivity between upstream responses. An EOF without a final done or error event is an interruption, not success. Cart reads after tool calls, stream completion and manual edits use a request sequence so older responses cannot overwrite newer reads.
 
 ## Authenticated MCP transport (Phase 4A)
 

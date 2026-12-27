@@ -10,7 +10,7 @@
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
 - [x] Phase 5B: Server-side human approval gate and live workflow verification
 - [x] Phase 6A: Responsive authenticated frontend and streaming chat
-- [ ] Phase 6B: Checkout confirmation and tracking UI
+- [x] Phase 6B: Checkout confirmation and tracking UI
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
 
@@ -73,18 +73,26 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 - A subsequent live trace exposed that the MCP SDK omitted `add_to_cart` properties from `tools/list` when its registered schema was wrapped in Zod `superRefine`. The tool now publishes the plain object schema and applies conditional validation in the handler. The database integration test verifies `dishId` is required in the published schema and that invalid quantity edits still return `VALIDATION_ERROR`.
 - The agent instructions now limit each turn to the requested action, forbid previewing before the user asks, direct cart edits to `view_cart`, and prohibit repeating searches or relaxing policy after a refusal. Mocked tests verify one search → menu → add, then cart view/edit → preview, with no premature preview or redundant search.
 - The successful manual `pnpm test:live:chat` run reported `status=passed`, `mocked=false`, `provider=gemini`, one clarification, no isolated availability fixture, a ₹456 preview (45,600 paise), and quantity two. It performed one successful search, menu verification, cart addition/edit, explicit human approval, checkout, and order tracking; tracked status was `DELIVERED`.
-- Phase 5 is fully verified. Phase 6A implements the authenticated web experience; Phase 6B approval controls and tracking UI remain unstarted.
+- Phase 5 is fully verified. Phase 6A implements the authenticated web experience; Phase 6B adds approval controls and tracking.
 
 ## Phase 6A implementation and verification
 
 - Added a responsive Next.js App Router/Tailwind frontend with signup/login, editable profile preferences, visible city/diet/allergen/budget details, authenticated streaming chat, MCP activity, validated restaurant/dish results, and a server-authoritative cart with quantity edits/removal.
-- Browser bearer tokens are scoped to `sessionStorage`; same-origin Next rewrites proxy to the existing Express API. Provider and database secrets remain server-side. Server-issued previews and approval-required events are display-only; checkout and tracking UI are reserved for Phase 6B.
+- Browser bearer tokens are scoped to `sessionStorage`; same-origin Next rewrites proxy to the existing Express API. Provider and database secrets remain server-side. At the 6A checkpoint, previews were display-only.
 - Handoff verification (2026-12-27): 38 tests passed (5 foundation, 7 contracts, 2 database, 18 server, 6 web); workspace lint, strict typecheck and production build passed. Fixed an exact-optional-property error by defaulting missing activity lists to an empty array.
 - Missing TOKEN_PEPPER caused signup to create an account but fail issuing a session. Configured the ignored local environment and restarted; verified login, fresh signup, profile budget persistence after reload and logout (204). Two synthetic accounts remain. No migration, reset or order placement.
 - Browser checks at 390 and 1366 px: no horizontal overflow. Live Gemini search/menu rendered 23 dish actions, including D0753 at 12400 paise. Agent add synced, manual increment matched GET /api/cart at 24800 paise. Live preview and approval notice matched the then-current 37200-paise cart. Both approval stages tested in SSE fixtures.
 - A stream stopped mid-tool during dev restarts. Extended proxy idle timeout and detect premature EOF; unfinished activities no longer spin. A removal returned an error despite an empty server cart. Refresh even on errors and ignore superseded reads. Reproduced stale data plus a simulated 500 on the final build and confirmed recovery from the real empty cart.
 - Open backend/model findings: intermittent HTTP 500s (cause not established); after a tool-limit turn, Gemini added another unit despite a preview-only instruction. The UI reflected the actual change; the smoke cart was emptied. No approval was sent. Agent intent reliability is not verified.
-- Phase 6B checkout approval controls and order-tracking UI remain unstarted.
+
+## Phase 6B verification
+
+- Workspace tests passed: 55 (5 foundation, 7 contracts, 2 database, 32 server, 9 web). Lint, strict typecheck and production build passed.
+
+- Prior turns remained in the prompt while mutation tools were always available. Restrict tools for preview-only turns and use a deterministic server preview from Review order. Explicit edits followed by preview remain supported. No live model calls needed.
+- Missing TOKEN_PEPPER previously allowed account creation before session failure. Fail at startup instead. A transient signup 500 recurred; retry succeeded. Sanitized output confirmed an unhandled API error but not its cause. No evidence to attribute all earlier 500s to a specific database timeout.
+- Browser: dedicated synthetic account on configured database, 390px and 1366px, D0753 at 12400 paise. One explicit checkout, empty cart, real PLACED -> ACCEPTED -> CANCELLED events. At 210800 paise the first click required a separate high-value decision. Rejected, emptied cart, verified exactly one cancelled order. Account retained. No migration or reset.
+- Initial build caught widened preview literals; parsing through the shared strict schema fixed the boundary. Added deterministic tests for tool permissions, approval replay, expiry, mismatches and cancellation eligibility.
 
 ## Phase 1 verified results
 

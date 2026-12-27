@@ -2,7 +2,7 @@
 
 Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js frontend provides authenticated profiles, live Genie chat, restaurant results, and a synchronized cart.
 
-Phases 1-5 and Phase 6A are complete. Phase 6B order confirmation and tracking UI polish remain future work.
+Phases 1-5, 6A and 6B are implemented.
 
 ## Local setup
 
@@ -90,7 +90,7 @@ The official MCP TypeScript SDK serves stateless Streamable HTTP at `POST /mcp`.
 
 `POST /api/chat` accepts `{ "message": "...", "sessionId": "optional-existing-session-id" }` and requires the same bearer token as the commerce APIs. It returns Server-Sent Events for session, text, MCP tool execution/results, preview, approval requirements, order placement, errors, and completion. Session history is stored per authenticated user; a session belonging to another user is not accessible.
 
-Configure `LLM_PROVIDER` as `gemini` (default) or `openai`, optionally set `LLM_MODEL`, and provide the server-side `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`. The Gemini default model is `gemini-3.5-flash-lite`; `LLM_MODEL` can override it. `MCP_URL` defaults to `http://127.0.0.1:4000/mcp`. The model can call the seven non-checkout MCP tools but cannot call `place_order` or approve a preview. After the exact preview, approve or reject it through `POST /api/chat/approval` using `{ "sessionId": "...", "confirmationId": "...", "decision": "approve" }` (or `"reject"`). A natural-language explicit approval in the same authenticated conversation is also accepted. The server revalidates the user, conversation, preview, cart version, prices, profile policy, total, and expiry before checkout. Orders above ₹2,000 require a second explicit human approval.
+Configure `LLM_PROVIDER` as `gemini` (default) or `openai`, optionally set `LLM_MODEL`, and provide the server-side `GOOGLE_GENERATIVE_AI_API_KEY` or `OPENAI_API_KEY`. The Gemini default model is `gemini-3.5-flash-lite`; `LLM_MODEL` can override it. `MCP_URL` defaults to `http://127.0.0.1:4000/mcp`. The model can call the seven non-checkout MCP tools but cannot call `place_order` or approve a preview. After the exact preview, approve or reject it through `POST /api/chat/approval` using `{ "sessionId": "...", "confirmationId": "...", "decision": "approve" }` (or `"reject"`). A natural-language explicit approval in the same authenticated conversation is also accepted. The server revalidates the user, conversation, preview, cart version, prices, profile policy, total, and expiry before checkout. Orders above ₹2,000 require a second explicit human approval. Echo the returned `stage` on each decision; omitted stages default to `order`, never `high_value`.
 
 Cart, profile, price, or replacement-preview changes invalidate pending approvals. Approval is single-use and concurrent submissions cannot create duplicate orders. The additive Phase 5A/5B chat migrations have been applied to the configured Neon `public` schema without reset.
 
@@ -98,9 +98,9 @@ Cart, profile, price, or replacement-preview changes invalidate pending approval
 
 Phase 5 live verification is complete: `pnpm test:live:chat` returned `status=passed`, `mocked=false`, `provider=gemini`, one clarification, and `isolatedAvailabilityFixture=false`. For seeded dish D0009 (₹228 each), the workflow searched once, verified its menu, added it, changed quantity to two, showed the exact ₹456 preview (45,600 paise), obtained explicit approval, checked out, and tracked the order to `DELIVERED`. This is live-provider evidence, distinct from deterministic mocked tests.
 
-## Phase 6A web experience
+## Phase 6A/6B web experience
 
-The responsive Next.js App Router app supports signup/login, editing saved profile preferences, streaming authenticated chat with visible MCP activity, server-returned restaurant/dish results, and an authoritative cart with quantity edits/removal. It renders server-issued preview and approval-required events for review but intentionally has no checkout/approval action or order-tracking polish; those are Phase 6B. The stream parser validates each event against the shared Zod contract.
+The responsive Next.js App Router app supports signup/login, editing saved profile preferences, streaming authenticated chat with visible MCP activity, server-returned restaurant/dish results, and an authoritative cart with quantity edits/removal. Select **Review order** in the cart, verify quantities and total, then reject or confirm. Above INR 2,000 a separate second confirmation is required. Request another preview after edits or expiry. The latest order timeline refreshes from the server until delivery or cancellation. Cancellation is available only while placed or accepted. The stream parser validates each event against the shared Zod contract.
 
 ## Verification
 
@@ -184,5 +184,3 @@ data/twiggy_genie_v1/dishes.json
 - [Requirements traceability](docs/requirements-traceability.md)
 - [Phase 3 requirements traceability](docs/phase3-requirements-traceability.md)
 - [Dataset README](data/twiggy_genie_v1/README.md)
-
-Phase 6B order confirmation and tracking UI work is not included in this release.

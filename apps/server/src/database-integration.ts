@@ -868,6 +868,7 @@ async function main() {
       sessionId: highValueSessionId,
       confirmationId: highValueApprovalRequired.confirmationId,
       decision: "approve",
+      stage: "high_value",
     });
   if (secondHighApproval.status !== 200 || secondHighApproval.body.type !== "order_placed") {
     throw new Error("Second explicit high-value approval did not place the order");

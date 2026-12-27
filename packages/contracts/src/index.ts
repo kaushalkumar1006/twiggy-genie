@@ -153,6 +153,7 @@ export const ChatApprovalRequestSchema = z.object({
   sessionId: z.string().trim().min(1).max(128),
   confirmationId: z.string().trim().min(20).max(200),
   decision: z.enum(["approve", "reject"]),
+  stage: z.enum(["order", "high_value"]).default("order"),
 }).strict();
 
 const ChatApprovalRequiredSchema = z.object({

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV3 } from "ai/test";
-import { configuredGenieModel, streamGenieTurn } from "./genie.js";
+import { configuredGenieModel, previewOnly, streamGenieTurn } from "./genie.js";
 
 type ModelStreamPart = Awaited<ReturnType<MockLanguageModelV3["doStream"]>>["stream"] extends ReadableStream<
   infer Part
@@ -431,5 +431,27 @@ describe("Genie model orchestration", () => {
       type: "error",
       code: "TOOL_LIMIT_REACHED",
     }));
+  });
+});
+
+describe("current-turn cart permissions", () => {
+  it.each(["Preview my cart", "Only preview the order", "Preview-order only; don't add anything",
+    "Review my cart without modifying it", "Use preview_order only for my existing cart. Do not change the cart."])("protects %s", message => {
+    expect(previewOnly(message)).toBe(true);
+  });
+
+  it("blocks a hallucinated repeat add after an earlier authorized turn", async () => {
+    const mcpClient = mockMcpClient();
+    const model = new MockLanguageModelV3({ doStream: [
+      modelResponse([{ type: "tool-call", toolCallId: "repeat", toolName: "add_to_cart", input: "{}" }], "tool-calls"),
+      modelResponse([]),
+    ] });
+    await streamGenieTurn({ model, mcpClient, emit: () => undefined, messages: [
+      { role: "user", content: "Add a custard" },
+      { role: "user", content: "Preview only. Do not change my cart." },
+    ] });
+    expect(mcpClient.callTool).not.toHaveBeenCalled();
+    expect(model.doStreamCalls[0]?.tools?.map(t => t.name)).not.toContain("add_to_cart");
+    expect(previewOnly("Change it to two and preview.")).toBe(false);
   });
 });

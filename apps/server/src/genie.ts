@@ -103,6 +103,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function previewOnly(message: string): boolean {
+  const text = message.toLowerCase().replace(/['\u2019]/g, "").replace(/[_-]/g, " ");
+  if (!/\b(?:preview|review|show (?:me )?(?:my |the )?(?:cart|order|total|bill))\b/.test(text)) return false;
+  const forbidsEdits = /\b(?:dont|do not|never|without|no)\s+(?:make\s+)?(?:any\s+)?(?:add|remov|chang|edit|updat|modif|mutat|alter|touch|adjust|cart changes)\w*/.test(text);
+  if (forbidsEdits || /\b(?:only|just)\s+(?:show (?:me )?(?:a |the )?)?preview\b|\bpreview (?:order )?only\b|\bas is\b/.test(text)) return true;
+  return !/\b(?:add|remove|change|edit|update|set|increase|decrease|double|replace|swap|clear|adjust|reduce|make it)\b/.test(text);
+}
+
 export async function streamGenieTurn({
   model,
   messages,
@@ -120,7 +128,11 @@ export async function streamGenieTurn({
 
   let toolCallCount = 0;
   let toolCallLimitReached = false;
-  const toolEntries = AGENT_TOOL_NAMES.map((name) => {
+  const latest = [...messages].reverse().find(message => message.role === "user")?.content;
+  const readOnly = typeof latest === "string" && previewOnly(latest);
+  const toolEntries = AGENT_TOOL_NAMES.filter(name =>
+    !readOnly || (name !== "add_to_cart" && name !== "cancel_order")
+  ).map((name) => {
     const mcpTool = listedByName.get(name)!;
     const aiTool = tool<Record<string, unknown>, unknown>({
       description: mcpTool.description ?? `Use the ${name} commerce tool.`,

@@ -22,7 +22,7 @@ const ACTIVE_APPROVAL_STATUSES: ChatOrderApprovalStatus[] = [
 type OrderPreview = z.infer<typeof OrderPreviewSchema>;
 type ApprovalDecision = "approve" | "reject";
 
-function approvalEvent(
+export function approvalEvent(
   sessionId: string,
   confirmationId: string,
   stage: "order" | "high_value",
@@ -272,6 +272,7 @@ export async function resolveChatOrderApproval(
   sessionId: string,
   confirmationId: string,
   decision: ApprovalDecision,
+  expectedStage?: "order" | "high_value",
 ): Promise<ChatApprovalResult> {
   const approval = await prisma.chatOrderApproval.findFirst({
     where: {
@@ -298,13 +299,16 @@ export async function resolveChatOrderApproval(
     throw new ApiError(410, "CONFIRMATION_EXPIRED", "Order preview has expired");
   }
 
+  if (expectedStage && expectedStage !== (approval.status === "AWAITING_HIGH_VALUE" ? "high_value" : "order")) {
+    throw new ApiError(409, "CHAT_APPROVAL_USED", "This decision belongs to an earlier approval step. Request a new preview.");
+  }
   const preview = OrderPreviewSchema.parse(approval.previewSnapshot);
   if (decision === "reject") {
     const rejected = await prisma.$transaction(async (tx) => {
       const result = await tx.chatOrderApproval.updateMany({
         where: {
           id: approval.id,
-          status: { in: ACTIVE_APPROVAL_STATUSES },
+          status: approval.status,
         },
         data: { status: ChatOrderApprovalStatus.REJECTED },
       });

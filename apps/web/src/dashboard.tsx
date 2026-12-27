@@ -5,6 +5,9 @@ import { apiRequest, formatPaise, isRecord } from "./api";
 import { Brand } from "./auth-screen";
 import { ChatRequestError, streamChat } from "./sse";
 import type { Cart, ChatEvent, OrderPreview, Profile, RestaurantResult, User } from "./types";
+import { ChatApprovalResultSchema, type ChatApprovalResult } from "@twiggy/contracts";
+import { previewProblem, type Pending } from "./checkout";
+import { Tracking } from "./tracking";
 import { z } from "zod";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "Chennai"];
@@ -32,8 +35,7 @@ interface ChatLine {
   role: "user" | "assistant";
   text: string;
   activities?: Array<{ id: string; name: string; status: "working" | "done" | "failed" }>;
-  preview?: OrderPreview;
-  approvalStage?: "order" | "high_value";
+
   error?: string;
 }
 
@@ -47,11 +49,18 @@ export function Dashboard(props: DashboardProps) {
   const [disconnected, setDisconnected] = useState(props.offline);
   const [cartOpen, setCartOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [deciding, setDeciding] = useState(false);
+  const decisionLock = useRef(false);
+  const [notice, setNotice] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (orderId && notice.startsWith("Order placed")) return;
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [lines, matches]);
+  }, [lines, matches, pending, orderId, notice]);
 
   const refreshCart = async () => {
     try {
@@ -60,6 +69,56 @@ export function Dashboard(props: DashboardProps) {
     } catch {
       setDisconnected(true);
       props.onDisconnected();
+    }
+  };
+
+  const invalidate = () => {
+    setPending(null);
+    setNotice("Cart or preferences edited. Request a fresh preview before checkout.");
+  };
+
+  const applyDecision = (result: ChatApprovalResult) => {
+    if (result.type === "approval_required") {
+      setPending(result);
+      setNotice("");
+      return;
+    }
+    setPending(null);
+    if (result.type === "order_placed") {
+      setOrderId(result.orderId);
+      setRevision(n => n + 1);
+      setMatches([]);
+      setNotice("Order placed: " + result.orderId + " (" + formatPaise(result.totalPaise) + ")");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else setNotice("Preview rejected. No order placed.");
+  };
+
+  const decide = async (decision: "approve" | "reject") => {
+    if (!pending || sending || decisionLock.current || previewProblem(pending, props.cart, Date.now())) return;
+    decisionLock.current = true;
+    setDeciding(true);
+    setStreamError("");
+    const { sessionId, confirmationId, stage } = pending;
+    try {
+      const result = ChatApprovalResultSchema.parse(await apiRequest("/api/chat/approval", props.token, {
+        method: "POST", body: JSON.stringify({ sessionId, confirmationId, stage, decision }),
+      }));
+      applyDecision(result);
+      setLines(current => [...current, {
+        id: crypto.randomUUID(), role: "assistant",
+        text: result.type === "order_placed" ? "Order placed: " + result.orderId :
+          result.type === "approval_rejected" ? "Preview rejected. No order placed." : result.message,
+      }]);
+    } catch (err) {
+      setPending(null);
+      setOrderId(null);
+      setRevision(n => n + 1);
+      setStreamError((err instanceof Error ? err.message : "Decision not verified.") +
+        " Check your latest order before requesting another preview.");
+    } finally {
+      await refreshCart();
+      decisionLock.current = false;
+      setDeciding(false);
     }
   };
 
@@ -84,6 +143,8 @@ export function Dashboard(props: DashboardProps) {
         : line));
     }
     if (event.type === "tool_result") {
+      if (event.toolName === "add_to_cart") setPending(null);
+      if (event.toolName === "cancel_order" || event.toolName === "track_order") setRevision(n => n + 1);
       const failed = isRecord(event.result) && event.result.ok === false;
       setLines((current) => current.map((line) => {
         if (line.id !== lineId) return line;
@@ -113,15 +174,16 @@ export function Dashboard(props: DashboardProps) {
       }
     }
     if (event.type === "preview") {
-      setLines((current) => current.map((line) => line.id === lineId ? { ...line, preview: event.result } : line));
+      setPending(null);
+      setLines(current => current.map(line => line.id === lineId && !line.text
+        ? { ...line, text: "Server preview received for " + formatPaise(event.result.totalPaise) + ". " } : line));
     }
-    if (event.type === "approval_required") {
-      setLines((current) => current.map((line) => line.id === lineId
-        ? { ...line, preview: event.preview, approvalStage: event.stage }
-        : line));
+    if (event.type === "approval_required" || event.type === "order_placed" || event.type === "approval_rejected") {
+      applyDecision(event);
     }
     if (event.type === "error") {
       setLines((current) => current.map((line) => line.id === lineId ? { ...line, error: event.message } : line));
+      if (event.code.startsWith("CONFIRMATION_") || event.code.startsWith("CHAT_APPROVAL_")) setPending(null);
       if (event.code === "UNAUTHORIZED") setDisconnected(true);
     }
     if (event.type === "done") {
@@ -136,7 +198,9 @@ export function Dashboard(props: DashboardProps) {
   const sendMessage = async (event?: FormEvent<HTMLFormElement>, suggestion?: string) => {
     event?.preventDefault();
     const text = (suggestion ?? message).trim();
-    if (!text || sending) return;
+    if (!text || sending || decisionLock.current) return;
+    setNotice("");
+    if (text === "Preview my current cart only.") setPending(null);
     const assistantId = crypto.randomUUID();
     setLines((current) => [
       ...current,
@@ -151,6 +215,7 @@ export function Dashboard(props: DashboardProps) {
       setDisconnected(false);
     } catch (error) {
       const description = error instanceof Error ? error.message : "The chat connection was interrupted.";
+      setPending(null);
       setStreamError(description);
       setDisconnected(true);
       setLines((current) => current.map((line) =>
@@ -165,12 +230,14 @@ export function Dashboard(props: DashboardProps) {
           activity.status === "working" ? { ...activity, status: "failed" } : activity
         ),
       }));
+      await refreshCart();
       setSending(false);
-      void refreshCart();
     }
   };
 
   const addDish = async (dishId: string) => {
+    if (decisionLock.current) return;
+    if (pending) invalidate();
     setStreamError("");
     try {
       await apiRequest("/api/cart/items", props.token, {
@@ -196,6 +263,7 @@ export function Dashboard(props: DashboardProps) {
       method: "PATCH",
       body: JSON.stringify(body),
     });
+    if (pending) invalidate();
     props.onProfileChange(response.profile);
     setProfileOpen(false);
     await refreshCart();
@@ -228,6 +296,8 @@ export function Dashboard(props: DashboardProps) {
             </button>
           </div>
         </header>
+        {notice && <p role="status" className="mb-3 break-words rounded-xl bg-white p-4 text-sm font-bold text-sage">{notice}</p>}
+        <Tracking token={props.token} orderId={orderId} revision={revision} />
 
         {disconnected && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
@@ -263,7 +333,7 @@ export function Dashboard(props: DashboardProps) {
                   <p className="mt-3 max-w-sm text-sm leading-6 text-stone-500">Tell me what you’re craving, and I’ll find options that fit your preferences.</p>
                   <div className="mt-7 flex flex-wrap justify-center gap-2">
                     {["Find a comforting dinner", "Show me something spicy", "I’m in the mood for dessert"].map((suggestion) => (
-                      <button key={suggestion} type="button" disabled={sending} onClick={() => void sendMessage(undefined, suggestion)} className="rounded-full border border-line-soft bg-white px-3.5 py-2 text-xs font-semibold text-stone-600 transition hover:border-ember/50 hover:bg-[#fff9f5] hover:text-ember">
+                      <button key={suggestion} type="button" disabled={deciding || sending} onClick={() => void sendMessage(undefined, suggestion)} className="rounded-full border border-line-soft bg-white px-3.5 py-2 text-xs font-semibold text-stone-600 transition hover:border-ember/50 hover:bg-[#fff9f5] hover:text-ember">
                         {suggestion}
                       </button>
                     ))}
@@ -280,10 +350,12 @@ export function Dashboard(props: DashboardProps) {
               {sending && (
                 <div className="flex items-center gap-2 pl-1 text-xs font-semibold text-stone-400" role="status">
                   <span className="flex gap-1"><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember [animation-delay:-.2s]" /><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember [animation-delay:-.1s]" /><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember" /></span>
-                  Genie is thinking
+                  {lines.at(-2)?.text === "Preview my current cart only." ? "Preparing preview..." : "Genie is thinking"}
                 </div>
               )}
               {streamError && <p className="sr-only" role="alert">{streamError}</p>}
+              {pending && <Checkout key={pending.confirmationId + pending.stage} pending={pending} cart={props.cart}
+                busy={deciding} sending={sending} decide={decide} />}
               <div ref={bottomRef} />
             </div>
 
@@ -306,7 +378,7 @@ export function Dashboard(props: DashboardProps) {
                   placeholder="Tell Genie what you’re craving…"
                   className="max-h-32 min-h-11 flex-1 resize-y border-0 bg-transparent px-3 py-3 text-sm outline-none placeholder:text-stone-400 focus:ring-0"
                 />
-                <button type="submit" disabled={sending || !message.trim()} aria-label="Send message" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember text-lg font-bold text-white transition hover:bg-ember-dark disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400">
+                <button type="submit" disabled={deciding || sending || !message.trim()} aria-label="Send message" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-ember text-lg font-bold text-white transition hover:bg-ember-dark disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400">
                   ↑
                 </button>
               </div>
@@ -318,6 +390,9 @@ export function Dashboard(props: DashboardProps) {
             {cartOpen && <button type="button" className="absolute inset-0 -z-10 cursor-default lg:hidden" aria-label="Close cart" onClick={() => setCartOpen(false)} />}
             <div className={`${cartOpen ? "max-h-[85vh] w-full overflow-y-auto rounded-[1.75rem] shadow-2xl sm:max-w-md" : "hidden lg:block"}`}>
               <CartPanel
+                locked={deciding || sending}
+                onEdit={() => { if (pending) invalidate(); }}
+                onPreview={() => { setCartOpen(false); void sendMessage(undefined, "Preview my current cart only."); }}
                 token={props.token}
                 cart={props.cart}
                 onCartRefresh={refreshCart}
@@ -458,14 +533,43 @@ function ChatBubble({ line }: { line: ChatLine }) {
           </div>
         )}
         {line.error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-800" role="alert">{line.error}</p>}
-        {line.preview && <PreviewCard preview={line.preview} stage={line.approvalStage} />}
       </div>
       {!isAssistant && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8cbb7] text-xs font-extrabold text-[#583c2c]" aria-hidden="true">You</span>}
     </article>
   );
 }
 
-function PreviewCard({ preview, stage }: { preview: OrderPreview; stage: "order" | "high_value" | undefined }) {
+function Checkout({ pending, cart, busy, sending, decide }: {
+  pending: Pending; cart: Cart | null; busy: boolean; sending: boolean;
+  decide: (decision: "approve" | "reject") => Promise<void>;
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, Date.parse(pending.preview.expiresAt) - Date.now() + 10));
+    return () => clearTimeout(timer);
+  }, [pending]);
+  const problem = previewProblem(pending, cart, now);
+  const high = pending.stage === "high_value";
+  return (
+    <section className="space-y-3 pb-5 text-sm" aria-label="Checkout">
+      <PreviewCard preview={pending.preview} />
+      {busy || sending ? <p role="status">{busy ? "Recording your decision..." : "Checking your cart..."}</p> :
+        problem ? <p role="alert" className="text-red-800">{problem} Review your cart again.</p> :
+        <>
+          <p className="font-semibold">{high ? "Second confirmation required: this order exceeds \u20b92,000. No order has been placed." :
+            pending.preview.requiresHighValueConfirmation ? "Step 1 of 2: review this high-value order." : "Confirm these items and the exact total to place your order."}</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="rounded-xl border px-4 py-3 font-bold" onClick={() => void decide("reject")}>Reject preview</button>
+            <button className="rounded-xl bg-ink px-4 py-3 font-bold text-white" onClick={() => void decide("approve")}>
+              {high ? "Confirm high-value order" : pending.preview.requiresHighValueConfirmation ? "Continue to second confirmation" : "Place order"} &middot; {formatPaise(pending.preview.totalPaise)}
+            </button>
+          </div>
+        </>}
+    </section>
+  );
+}
+
+function PreviewCard({ preview }: { preview: OrderPreview }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-[#efd8c8] bg-[#fffaf5]" aria-label="Server-issued order preview">
       <div className="flex items-start justify-between gap-3 border-b border-[#f0e0d4] px-4 py-3">
@@ -476,7 +580,6 @@ function PreviewCard({ preview, stage }: { preview: OrderPreview; stage: "order"
         {preview.items.map((item) => <div key={item.dishId} className="flex justify-between gap-3 text-xs"><span className="min-w-0 truncate text-stone-600">{item.quantity} × {item.name}</span><span className="shrink-0 font-semibold">{formatPaise(item.lineTotalPaise)}</span></div>)}
         <div className="flex justify-between border-t border-[#f0e0d4] pt-2 text-sm font-extrabold"><span>Total</span><span>{formatPaise(preview.totalPaise)}</span></div>
       </div>
-      {stage && <p className="bg-[#f8eee5] px-4 py-3 text-xs leading-5 text-[#81543d]">{stage === "high_value" ? "A separate approval is required for this high-value order." : "Preview received. Checkout and approval controls will be available in Phase 6B."}</p>}
     </section>
   );
 }
@@ -496,12 +599,16 @@ function toolLabel(name: string) {
 
 function CartPanel({
   token,
+  locked, onEdit, onPreview,
   cart,
   onCartRefresh,
   onError,
   onClose,
 }: {
   token: string;
+  locked: boolean;
+  onEdit: () => void;
+  onPreview: () => void;
   cart: Cart | null;
   onCartRefresh: () => Promise<void>;
   onError: (error: string) => void;
@@ -512,6 +619,7 @@ function CartPanel({
   const items = cart?.items ?? [];
 
   const mutate = async (item: Cart["items"][number], action: "increment" | "decrement" | "remove") => {
+    onEdit();
     setBusyDish(item.dishId);
     onError("");
     setError("");
@@ -564,11 +672,11 @@ function CartPanel({
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <div className="inline-flex items-center rounded-lg border border-line-soft">
-                  <button type="button" disabled={busyDish === item.dishId} onClick={() => void mutate(item, "decrement")} aria-label={`Decrease ${item.name} quantity`} className="grid h-8 w-8 place-items-center text-sm font-bold text-stone-600 hover:bg-stone-50 disabled:opacity-40">−</button>
+                  <button type="button" disabled={locked || busyDish !== null} onClick={() => void mutate(item, "decrement")} aria-label={`Decrease ${item.name} quantity`} className="grid h-8 w-8 place-items-center text-sm font-bold text-stone-600 hover:bg-stone-50 disabled:opacity-40">−</button>
                   <span className="min-w-7 text-center text-xs font-bold" aria-label={`Quantity ${item.quantity}`}>{item.quantity}</span>
-                  <button type="button" disabled={busyDish === item.dishId} onClick={() => void mutate(item, "increment")} aria-label={`Increase ${item.name} quantity`} className="grid h-8 w-8 place-items-center text-sm font-bold text-ember hover:bg-[#fff8f4] disabled:opacity-40">+</button>
+                  <button type="button" disabled={locked || busyDish !== null} onClick={() => void mutate(item, "increment")} aria-label={`Increase ${item.name} quantity`} className="grid h-8 w-8 place-items-center text-sm font-bold text-ember hover:bg-[#fff8f4] disabled:opacity-40">+</button>
                 </div>
-                <button type="button" disabled={busyDish === item.dishId} onClick={() => void mutate(item, "remove")} className="px-2 py-1 text-[10px] font-semibold text-stone-400 underline underline-offset-2 hover:text-red-600 disabled:opacity-40">Remove</button>
+                <button type="button" disabled={locked || busyDish !== null} onClick={() => void mutate(item, "remove")} className="px-2 py-1 text-[10px] font-semibold text-stone-400 underline underline-offset-2 hover:text-red-600 disabled:opacity-40">Remove</button>
               </div>
             </article>
           ))}
@@ -584,9 +692,10 @@ function CartPanel({
           <p className="pt-1 text-[10px] text-stone-400">Saved budget: {formatPaise(cart.budgetLimitPaise)}</p>
         )}
       </div>
-      <div className="mt-4 rounded-xl bg-[#f7f4ef] px-3 py-2.5 text-[10px] leading-4 text-stone-500">
-        Totals come from the server. Ask Genie for a preview in chat.
-      </div>
+      <button disabled={locked || !!busyDish || !items.length} onClick={onPreview}
+        className="mt-4 w-full rounded-xl bg-ink px-4 py-3 font-bold text-white disabled:opacity-50">
+        Review order
+      </button>
     </section>
   );
 }

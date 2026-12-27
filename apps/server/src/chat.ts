@@ -9,8 +9,10 @@ import {
   OrderPreviewSchema,
 } from "@twiggy/contracts";
 import type { AuthenticatedRequest } from "./auth.js";
+import { previewOrder } from "./commerce/service.js";
 import { ApiError } from "./errors.js";
 import {
+  approvalEvent,
   classifyHumanApprovalReply,
   createChatOrderApproval,
   expireChatOrderApproval,
@@ -142,7 +144,6 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
       if (!auth || !authorization?.startsWith("Bearer ")) {
         throw new ApiError(401, "UNAUTHORIZED", "Bearer authentication is required");
       }
-      const model = (options.modelFactory ?? configuredGenieModel)();
 
       let session = parsed.data.sessionId
         ? await prisma.chatSession.findFirst({
@@ -159,6 +160,20 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
             title: parsed.data.message.slice(0, 80),
           },
         });
+      }
+
+      if (parsed.data.message === "Preview my current cart only.") {
+        const preview = OrderPreviewSchema.parse(await previewOrder(auth.userId));
+        await createChatOrderApproval(auth.userId, session.id, preview);
+        const approval = approvalEvent(session.id, preview.confirmationId, "order", preview);
+        startEventStream(res);
+        streamStarted = true;
+        writeEvent(res, { type: "session", sessionId: session.id });
+        writeEvent(res, { type: "preview", result: preview });
+        writeEvent(res, approval);
+        writeEvent(res, { type: "done", sessionId: session.id, finishReason: "stop", toolCallLimitReached: false });
+        res.end();
+        return;
       }
 
       const approvalIntent = classifyHumanApprovalReply(parsed.data.message);
@@ -244,6 +259,7 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
       }));
       messages.push({ role: "user", content: parsed.data.message });
 
+      const model = (options.modelFactory ?? configuredGenieModel)();
       const endpoint = process.env.MCP_URL ?? "http://127.0.0.1:4000/mcp";
       mcpClient = (options.mcpClientFactory ?? createGenieMcpClient)(endpoint, authorization);
       try {
@@ -339,6 +355,7 @@ export function createChatApprovalHandler(): RequestHandler {
         session.id,
         parsed.data.confirmationId,
         parsed.data.decision,
+        parsed.data.stage,
       );
       const assistantMessage = result.type === "order_placed"
         ? `Order placed. Reference: ${result.orderId}.`

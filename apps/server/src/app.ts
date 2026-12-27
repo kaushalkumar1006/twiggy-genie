@@ -628,7 +628,11 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
       return;
     }
     if (process.env.NODE_ENV !== "test") {
-      console.error("Unhandled server error", error instanceof Error ? error.message : "unknown");
+      const code: unknown = error?.code;
+      console.error("Unhandled server error", {
+        method: _req.method, route: _req.route?.path,
+        code: typeof code === "string" && /^P\d{4}$/.test(code) ? code : "UNKNOWN",
+      });
     }
     res.status(500).json({
       error: {
