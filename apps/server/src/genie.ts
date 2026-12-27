@@ -222,7 +222,7 @@ export async function streamGenieTurn({
     emit({
       type: "error",
       code: providerLimited(error) ? "PROVIDER_RATE_OR_QUOTA_LIMIT" : "AI_PROVIDER_UNAVAILABLE",
-      message: "Genie could not complete this response. Please try again.",
+      message: "Genie could not finish. Check your cart and latest order before retrying.",
     });
   };
   const result = streamText({

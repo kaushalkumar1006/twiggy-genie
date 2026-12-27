@@ -2,16 +2,33 @@
 
 Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js frontend provides authenticated profiles, live Genie chat, restaurant results, and a synchronized cart.
 
-Phases 1-5, 6A and 6B are implemented.
+[Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Submission checklist](SUBMISSION.md) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
+
+**Hosting status:** public frontend, API, Streamable HTTP MCP and evaluation-token URLs pending hosting sign-in and HTTPS verification. Local addresses below are not public submission links.
+
+## Deploy without changing Neon
+
+1. [Create a Render Blueprint](https://dashboard.render.com/blueprints/new) from this repository, branch master, using [render.yaml](render.yaml). Reuse an existing service if available. Select only the free instance. Set DATABASE_URL to the existing Neon connection, GOOGLE_GENERATIVE_AI_API_KEY and the existing stable TOKEN_PEPPER as secrets. Set WEB_ORIGIN to the exact HTTPS Vercel origin when known; for first boot without a frontend use https://example.invalid to deny browser access, then replace it. Do not copy the local MCP_URL. Render supplies PORT and RENDER_EXTERNAL_URL; the server derives its public /mcp address. Elsewhere set MCP_URL explicitly to the public HTTPS endpoint. Verify GET /health. No migration or seed command is part of deployment.
+2. [Import the project on Vercel](https://vercel.com/new) as Next.js with root **apps/web**. Enable access to files outside the root (contracts and evaluation summaries); use the checked-in [build settings](apps/web/vercel.json). Set only TWIGGY_API_URL to the Render HTTPS origin without a trailing path. Redeploy after changing this build-time variable. Do not put database or provider credentials on the frontend.
+3. Set Render WEB_ORIGIN to the actual Vercel production origin, redeploy, and verify in a private browser. Allow-list additional exact HTTPS origins separated by commas only if needed. Ensure production is publicly accessible without hosting login.
+4. Run `pnpm --filter @twiggy/server exec tsx src/smoke-mcp.ts <HTTPS-API-ORIGIN>` from the repository root with installed dependencies and built contracts. It checks health, missing/invalid credentials, creates an evaluation account, initializes the official SDK, asserts the eight tools and empty cart, and logs out. Never paste tokens into repository files or screenshots.
+
+The backend uses LLM_PROVIDER=gemini and LLM_MODEL=gemini-3.5-flash-lite; OPENAI_API_KEY is only for an explicitly selected OpenAI provider. SESSION_TTL_HOURS is optional. For read-only /admin access, use a trusted existing ordinary account, verify its immutable user ID via the authenticated /api/auth/me response and set ADMIN_USER_IDS on the server only. It is a comma-separated allowlist, empty by default. Sign in and open /admin in the same tab. Evaluation accounts cannot be administrators.
+
+## Demo
+
+Sign up, set city, diet, allergens and budget, and ask for a compatible dish. Inspect visible MCP activity and compare real results. Add one item, change its quantity, and select **Review order** or type **Preview my cart**. Reject or explicitly approve the exact current preview; above INR 2,000 a second human decision is mandatory. Follow the persisted timeline and cancel only before preparation. After any interrupted response, inspect the cart and latest order before retrying. Never rely on assistant text as a receipt.
+
+The latest measured results remain 36% baseline, 52% improved and 60% holdout. No measured safety violations; incomplete previews, stream failures, a tool limit and heuristic scoring remain limitations. No new full evaluation was run for deployment.
 
 ## Local setup
 
-Start PostgreSQL with Docker Compose:
+Use Node 22 and pnpm 10.18.3. Install with `pnpm install --frozen-lockfile`, copy `.env.example` to `.env` only if missing, configure the variables below and run `pnpm db:generate`. For an already provisioned Neon database skip the following block. For a new local database only:
 
 ```powers
 docker compose up -d postgres
 pnpm db:generate
-pnpm db:migrate
+pnpm db:deploy
 pnpm db:seed
 pnpm db:verify
 ```
@@ -83,6 +100,8 @@ All commerce routes require a valid bearer token. User identity is taken only fr
 Checkout requires a current preview confirmation. Cart, price, profile, policy, or preparation-time/ETA changes invalidate the preview. Orders above ₹2,000 require a separate explicit approval step. Fees and taxes remain zero because the official dataset does not define them. The order simulator persists status transitions when orders are listed or tracked; ETA is an estimate based on dataset prep time, coordinates/city centroid, and the configurable `TRAVEL_SPEED_KPH` (default 25).
 
 ## MCP tools
+
+Connect a Streamable HTTP client to the backend origin plus `/mcp` (local: `http://localhost:4000/mcp`). Set `Authorization: Bearer <token>` on every request using the token returned by `POST /api/eval/token`. Initialize the session, list tools and call `view_cart` to check the fresh user. Treat all credentials as secrets.
 
 The official MCP TypeScript SDK serves stateless Streamable HTTP at `POST /mcp`. Authenticate with a bearer token from signup/login or `/api/eval/token`. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Tools use the same authenticated identity and commerce services as the REST API; placement requires a fresh preview ID and orders above ₹2,000 require the existing additional approval.
 

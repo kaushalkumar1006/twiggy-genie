@@ -4,6 +4,8 @@
   "packageManager": "pnpm@10.18.3",
   "scripts": {
     "dev": "pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --parallel --filter @twiggy/server --filter @twiggy/web run dev",
+    "build:api": "pnpm --filter @twiggy/database exec prisma generate && pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --filter @twiggy/server build",
+    "build:web": "pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/web build",
     "build": "pnpm verify:foundation && pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --filter @twiggy/server build && pnpm --filter @twiggy/web build",
     "lint": "pnpm --filter @twiggy/contracts lint && pnpm --filter @twiggy/database lint && pnpm --filter @twiggy/server lint && pnpm --filter @twiggy/web lint",
     "typecheck": "pnpm --filter @twiggy/contracts build && pnpm --filter @twiggy/database build && pnpm --filter @twiggy/contracts typecheck && pnpm --filter @twiggy/database typecheck && pnpm --filter @twiggy/server typecheck && pnpm --filter @twiggy/web typecheck",

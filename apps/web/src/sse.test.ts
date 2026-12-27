@@ -71,3 +71,13 @@ describe("chat SSE reader", () => {
     ]), () => undefined)).rejects.toThrow();
   });
 });
+
+it("does not surface raw broken stream contents or silently retry edits", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("data: {bad-json}\n\n"));
+  try {
+    await expect(streamChat("test", "add", null, () => undefined)).rejects.toThrow("Check your cart and latest order");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    fetchMock.mockRestore();
+  }
+});

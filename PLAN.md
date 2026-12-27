@@ -334,3 +334,11 @@ Exit criteria: `pnpm eval` is reproducible and reports real results.
 5. Create GitHub repository only if explicitly authorized.
 
 Exit criteria: deployable configuration and verified documented setup are complete.
+
+### Final sprint verification
+
+- Published [master](https://github.com/kaushalkumar1006/twiggy-genie) after scanning the tracked tree and 20-commit history for credential patterns and local secrets. Original evaluation artifacts unchanged.
+- Local signup initially failed with connection refused while the services were stopped. A generated Next trace lock then interrupted startup. Preserved the trace and restarted; frontend signup 201 and login 200, live Gemini search/menu activity, cart addition and standalone preview/expiry verified. No repeatable signup 500 or new evidence for the earlier provider failures. Missing confirmations and heuristic scoring remain documented in Phase 7C.
+- Strict standalone preview routing avoids model cart edits. Broken stream responses now give recovery guidance without retrying writes. Added production origin validation, deployment builds, official SDK smoke command and read-only administrator overview.
+- Clean source-only build: offline cache lacked a locked dependency; fetched locked packages, generated Prisma client without migrations. Workspace tests passed (83: 5 foundation, 7 contracts, 2 database, 59 server, 10 web), lint, typecheck and build passed. Production-mode local health, frontend and /admin returned 200; allowed/disallowed origins returned 200/403. Local evaluation token 201, missing/invalid MCP credentials 401, official SDK listed exactly eight tools and confirmed empty cart. Admin API 401/403 verified; authorized path covered by mocked database tests.
+- Pending: Render and Vercel sign-in, production secrets, HTTPS endpoint checks, deployment-only smoke tests and submission walkthrough. No public URL is inferred from a project name.

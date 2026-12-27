@@ -95,9 +95,13 @@ export async function streamChat(
   }
   if (!response.body) throw new Error("The chat connection did not provide a stream.");
   let terminal = false;
-  await readChatEvents(response.body, event => {
-    terminal = event.type === "done" || event.type === "error";
-    onEvent(event);
-  });
+  try {
+    await readChatEvents(response.body, event => {
+      terminal = event.type === "done" || event.type === "error";
+      onEvent(event);
+    });
+  } catch {
+    throw new Error("The chat stream was interrupted. Check your cart and latest order before retrying.");
+  }
   if (!terminal) throw new Error("The chat stream ended before Genie finished. Check your cart before retrying.");
 }

@@ -41,6 +41,7 @@ import {
   searchRestaurants,
   updateCartItem,
 } from "./commerce/service.js";
+import { isRestaurantOrderable } from "./commerce/availability.js";
 import { cancelOrder, listOrders, placeOrder, trackOrder } from "./commerce/orders.js";
 import { createMcpRequestHandler } from "./mcp.js";
 import {
@@ -148,9 +149,10 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
   const app = express();
   const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:3000")
     .split(",")
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/$/, ""))
     .filter(Boolean);
 
+  if (process.env.RENDER === "true") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(
@@ -185,6 +187,32 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
     standardHeaders: "draft-7",
     legacyHeaders: false,
   });
+
+  app.get("/api/admin/overview", requireAuth, asyncRoute(async (req, res) => {
+    const userId = (req as AuthenticatedRequest).auth?.userId;
+    const allowed = (process.env.ADMIN_USER_IDS ?? "").split(",").map(id => id.trim());
+    if (!userId || !allowed.includes(userId) ||
+        !await prisma.user.findFirst({ where: { id: userId, isEvaluation: false }, select: { id: true } })) {
+      throw new ApiError(403, "FORBIDDEN", "Administrator access required");
+    }
+    const [users, restaurants, dishes, statuses, recent] = await Promise.all([
+      prisma.user.count(),
+      prisma.restaurant.findMany({ select: { isOpen: true, openHours: true } }),
+      prisma.dish.count(),
+      prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 5,
+        select: { createdAt: true, status: true, totalPaise: true } }),
+    ]);
+    const now = new Date();
+    res.set("Cache-Control", "private, no-store").json({
+      users, restaurants: restaurants.length, dishes,
+      available: restaurants.filter(r => isRestaurantOrderable(r, now)).length,
+      orders: statuses.reduce((sum, row) => sum + row._count._all, 0),
+      statuses: statuses.map(row => ({ status: row.status, count: row._count._all })),
+      recent: recent.map(row => ({ status: row.status, totalPaise: row.totalPaise,
+        day: row.createdAt.toISOString().slice(0, 10) })),
+    });
+  }));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", service: "twiggy-genie" });

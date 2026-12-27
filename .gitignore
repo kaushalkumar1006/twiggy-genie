@@ -12,3 +12,8 @@ coverage/
 *.zip
 
 /eval-results/
+
+.env.*
+!.env.example
+.vercel/
+.render/

@@ -1,3 +1,4 @@
+import { cartPreviewCommand, mcpEndpoint } from "./runtime.js";
 import { ChatMessageRole, prisma } from "@twiggy/database";
 import type { LanguageModel } from "ai";
 import type { RequestHandler } from "express";
@@ -163,7 +164,7 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
         });
       }
 
-      if (parsed.data.message === "Preview my current cart only.") {
+      if (cartPreviewCommand(parsed.data.message)) {
         const preview = OrderPreviewSchema.parse(await previewOrder(auth.userId));
         await createChatOrderApproval(auth.userId, session.id, preview);
         const approval = approvalEvent(session.id, preview.confirmationId, "order", preview);
@@ -261,7 +262,7 @@ export function createChatHandler(options: ChatHandlerOptions = {}): RequestHand
       messages.push({ role: "user", content: parsed.data.message });
 
       const model = (options.modelFactory ?? configuredGenieModel)();
-      const endpoint = process.env.MCP_URL ?? "http://127.0.0.1:4000/mcp";
+      const endpoint = mcpEndpoint();
       mcpClient = (options.mcpClientFactory ?? createGenieMcpClient)(endpoint, authorization);
       try {
         await mcpClient.connect();
