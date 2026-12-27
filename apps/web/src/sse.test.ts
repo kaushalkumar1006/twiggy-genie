@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { readChatEvents } from "./sse";
+import { describe, expect, it, vi } from "vitest";
+import { readChatEvents, streamChat } from "./sse";
 
 function streamChunks(chunks: string[]) {
   const encoder = new TextEncoder();
@@ -24,6 +24,45 @@ describe("chat SSE reader", () => {
       { type: "tool_start", toolName: "search_restaurants" },
       { type: "text_delta", text: "Hello" },
     ]);
+  });
+
+  it.each(["order", "high_value"])("preserves the server preview and %s approval stage", async (stage) => {
+    const preview = {
+      confirmationId: "server-confirmation-id",
+      expiresAt: "2027-01-01T12:00:00.000Z",
+      requiresHighValueConfirmation: stage === "high_value",
+      restaurant: { id: "R001", name: "Test kitchen" },
+      items: [{ dishId: "D0001", name: "<untrusted>", unitPricePaise: 12400, quantity: 1, lineTotalPaise: 12400 }],
+      subtotalPaise: 12400, deliveryFeePaise: 3000, taxPaise: 620, totalPaise: 16020,
+      etaMinutes: 31, currency: "INR", arrivalEstimateIsNotGuaranteed: true,
+    };
+    const events = [
+      { type: "tool_result", toolName: "preview_order", result: { ok: true, result: preview } },
+      { type: "preview", result: preview },
+      { type: "approval_required", sessionId: "s", confirmationId: preview.confirmationId, stage, preview, message: "Review" },
+    ];
+    const wire = events.map(event => `event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`).join("");
+    const received: unknown[] = [];
+    await readChatEvents(streamChunks([...wire]), event => received.push(event));
+    expect(received).toEqual(events);
+  });
+
+  it("flags a connection closed mid-tool rather than reporting success", async () => {
+    const response = new Response(streamChunks([
+      'data: {"type":"tool_start","toolName":"add_to_cart"}\n\n',
+    ]));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    try {
+      await expect(streamChat("test", "add", null, () => undefined)).rejects.toThrow("Check your cart");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("rejects a text delta mislabeled as an approval", async () => {
+    await expect(readChatEvents(streamChunks([
+      'event: approval_required\ndata: {"type":"text_delta","text":"approve"}\n\n',
+    ]), () => undefined)).rejects.toThrow("did not match");
   });
 
   it("rejects malformed events instead of silently dropping them", async () => {

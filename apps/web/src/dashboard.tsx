@@ -22,7 +22,6 @@ interface DashboardProps {
   cart: Cart | null;
   offline: boolean;
   onSignOut: () => Promise<void>;
-  onCartChange: (cart: Cart | null) => void;
   onCartRefresh: () => Promise<void>;
   onProfileChange: (profile: Profile) => void;
   onDisconnected: () => void;
@@ -131,7 +130,6 @@ export function Dashboard(props: DashboardProps) {
           line.id === lineId ? { ...line, error: "Genie reached its tool limit. Send another message to continue." } : line
         ));
       }
-      void refreshCart();
     }
   };
 
@@ -161,6 +159,12 @@ export function Dashboard(props: DashboardProps) {
       props.onDisconnected();
       if (error instanceof ChatRequestError && error.status === 401) void props.onSignOut();
     } finally {
+      setLines(current => current.map(line => line.id !== assistantId ? line : {
+        ...line,
+        activities: (line.activities ?? []).map(activity =>
+          activity.status === "working" ? { ...activity, status: "failed" } : activity
+        ),
+      }));
       setSending(false);
       void refreshCart();
     }
@@ -173,10 +177,10 @@ export function Dashboard(props: DashboardProps) {
         method: "POST",
         body: JSON.stringify({ dishId, quantity: 1 }),
       });
-      await refreshCart();
     } catch (error) {
       setStreamError(error instanceof Error ? error.message : "That dish could not be added.");
-      if (error instanceof Error && error.message.toLowerCase().includes("reach")) setDisconnected(true);
+    } finally {
+      await refreshCart();
     }
   };
 
@@ -316,7 +320,6 @@ export function Dashboard(props: DashboardProps) {
               <CartPanel
                 token={props.token}
                 cart={props.cart}
-                onCartChange={props.onCartChange}
                 onCartRefresh={refreshCart}
                 onError={setStreamError}
                 onClose={() => setCartOpen(false)}
@@ -494,14 +497,12 @@ function toolLabel(name: string) {
 function CartPanel({
   token,
   cart,
-  onCartChange,
   onCartRefresh,
   onError,
   onClose,
 }: {
   token: string;
   cart: Cart | null;
-  onCartChange: (cart: Cart | null) => void;
   onCartRefresh: () => Promise<void>;
   onError: (error: string) => void;
   onClose: () => void;
@@ -512,21 +513,22 @@ function CartPanel({
 
   const mutate = async (item: Cart["items"][number], action: "increment" | "decrement" | "remove") => {
     setBusyDish(item.dishId);
+    onError("");
     setError("");
     try {
-      const result = action === "remove" || (action === "decrement" && item.quantity === 1)
-        ? await apiRequest<{ cart: Cart | null }>(`/api/cart/items/${encodeURIComponent(item.dishId)}`, token, { method: "DELETE" })
-        : await apiRequest<{ cart: Cart | null }>(`/api/cart/items/${encodeURIComponent(item.dishId)}`, token, {
-            method: "PATCH",
-            body: JSON.stringify({ quantity: item.quantity + (action === "increment" ? 1 : -1) }),
-          });
-      onCartChange(result.cart);
-      await onCartRefresh();
+      const path = "/api/cart/items/" + encodeURIComponent(item.dishId);
+      const remove = action === "remove" || (action === "decrement" && item.quantity === 1);
+      await apiRequest(path, token, remove ? { method: "DELETE" } : {
+        method: "PATCH",
+        body: JSON.stringify({ quantity: item.quantity + (action === "increment" ? 1 : -1) }),
+      });
     } catch (mutationError) {
       const description = mutationError instanceof Error ? mutationError.message : "The cart could not be updated.";
       setError(description);
       onError(description);
     } finally {
+      // The server may have committed the edit before the response failed.
+      await onCartRefresh();
       setBusyDish(null);
     }
   };
@@ -583,7 +585,7 @@ function CartPanel({
         )}
       </div>
       <div className="mt-4 rounded-xl bg-[#f7f4ef] px-3 py-2.5 text-[10px] leading-4 text-stone-500">
-        Totals come from the server. Order preview and checkout controls arrive in Phase 6B.
+        Totals come from the server. Ask Genie for a preview in chat.
       </div>
     </section>
   );

@@ -22,7 +22,7 @@ Set `DATABASE_URL` in `.env` for local PostgreSQL or Neon. Keep credentials out 
 
 ### Run the web application
 
-Copy `.env.example` to `.env` and configure the backend database and server-side LLM provider key as needed. Install dependencies and start the Express API and Next.js app together:
+Copy `.env.example` to `.env` and configure the backend database, a stable random server-only `TOKEN_PEPPER` (required for signup and login), and the server-side LLM provider key. On an already provisioned database, skip migration and seed steps. If signup previously failed after account creation because the pepper was missing, restart the API with it configured and sign in instead of registering again. Install dependencies and start the Express API and Next.js app together:
 
 ```powershell
 pnpm install

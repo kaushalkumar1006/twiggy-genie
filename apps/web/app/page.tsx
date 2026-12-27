@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { apiRequest, ApiRequestError, loadIdentity } from "@/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiRequest, ApiRequestError, loadCart, loadIdentity } from "@/api";
 import type { Cart, Profile, User } from "@/types";
 import { AuthScreen, type AuthValues } from "@/auth-screen";
 import { Dashboard } from "@/dashboard";
@@ -12,6 +12,7 @@ export default function HomePage() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const cartRequest = useRef(0);
   const [cart, setCart] = useState<Cart | null>(null);
   const [booting, setBooting] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
@@ -94,6 +95,7 @@ export default function HomePage() {
       }
     }
     window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    cartRequest.current++;
     setToken(null);
     setUser(null);
     setProfile(null);
@@ -103,9 +105,11 @@ export default function HomePage() {
   };
 
   const refreshCart = useCallback(async () => {
-    if (!token) return;
-    const result = await apiRequest<{ cart: Cart | null }>("/api/cart", token);
-    setCart(result.cart);
+    if (!token || window.sessionStorage.getItem(TOKEN_STORAGE_KEY) !== token) return;
+    const request = ++cartRequest.current;
+    const latest = await loadCart(token);
+    if (request !== cartRequest.current) return;
+    setCart(latest);
     setOffline(false);
   }, [token]);
 
@@ -144,7 +148,6 @@ export default function HomePage() {
       cart={cart}
       offline={offline}
       onSignOut={signOut}
-      onCartChange={setCart}
       onCartRefresh={refreshCart}
       onProfileChange={updateProfile}
       onDisconnected={() => setOffline(true)}

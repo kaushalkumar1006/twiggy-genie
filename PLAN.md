@@ -79,9 +79,11 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 
 - Added a responsive Next.js App Router/Tailwind frontend with signup/login, editable profile preferences, visible city/diet/allergen/budget details, authenticated streaming chat, MCP activity, validated restaurant/dish results, and a server-authoritative cart with quantity edits/removal.
 - Browser bearer tokens are scoped to `sessionStorage`; same-origin Next rewrites proxy to the existing Express API. Provider and database secrets remain server-side. Server-issued previews and approval-required events are display-only; checkout and tracking UI are reserved for Phase 6B.
-- `pnpm test` passed 34 tests; workspace `pnpm lint`, `pnpm typecheck`, and `pnpm build` passed.
-- The combined `pnpm dev` command started the API and web app. Browser smoke checks confirmed the signup screen, mobile layout at 390px without horizontal overflow, frontend HTTP 200, backend health `ok`, and the proxied unauthenticated profile request correctly rejected with HTTP 401.
-- No account was created against the configured main database during smoke verification. A database-backed signed-in browser journey was not exercised in this phase.
+- Handoff verification (2026-12-27): 38 tests passed (5 foundation, 7 contracts, 2 database, 18 server, 6 web); workspace lint, strict typecheck and production build passed. Fixed an exact-optional-property error by defaulting missing activity lists to an empty array.
+- Missing TOKEN_PEPPER caused signup to create an account but fail issuing a session. Configured the ignored local environment and restarted; verified login, fresh signup, profile budget persistence after reload and logout (204). Two synthetic accounts remain. No migration, reset or order placement.
+- Browser checks at 390 and 1366 px: no horizontal overflow. Live Gemini search/menu rendered 23 dish actions, including D0753 at 12400 paise. Agent add synced, manual increment matched GET /api/cart at 24800 paise. Live preview and approval notice matched the then-current 37200-paise cart. Both approval stages tested in SSE fixtures.
+- A stream stopped mid-tool during dev restarts. Extended proxy idle timeout and detect premature EOF; unfinished activities no longer spin. A removal returned an error despite an empty server cart. Refresh even on errors and ignore superseded reads. Reproduced stale data plus a simulated 500 on the final build and confirmed recovery from the real empty cart.
+- Open backend/model findings: intermittent HTTP 500s (cause not established); after a tool-limit turn, Gemini added another unit despite a preview-only instruction. The UI reflected the actual change; the smoke cart was emptied. No approval was sent. Agent intent reliability is not verified.
 - Phase 6B checkout approval controls and order-tracking UI remain unstarted.
 
 ## Phase 1 verified results
