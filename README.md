@@ -2,7 +2,7 @@
 
 Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js frontend provides authenticated profiles, live Genie chat, restaurant results, and a synchronized cart.
 
-[Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Submission checklist](SUBMISSION.md) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
+[Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Submission checklist](SUBMISSION.md) | [20-minute walkthrough](WALKTHROUGH.md) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
 
 **Hosting status:** public frontend, API, Streamable HTTP MCP and evaluation-token URLs pending hosting sign-in and HTTPS verification. Local addresses below are not public submission links.
 
@@ -19,7 +19,7 @@ The backend uses LLM_PROVIDER=gemini and LLM_MODEL=gemini-3.5-flash-lite; OPENAI
 
 Sign up, set city, diet, allergens and budget, and ask for a compatible dish. Inspect visible MCP activity and compare real results. Add one item, change its quantity, and select **Review order** or type **Preview my cart**. Reject or explicitly approve the exact current preview; above INR 2,000 a second human decision is mandatory. Follow the persisted timeline and cancel only before preparation. After any interrupted response, inspect the cart and latest order before retrying. Never rely on assistant text as a receipt.
 
-The latest measured results remain 36% baseline, 52% improved and 60% holdout. No measured safety violations; incomplete previews, stream failures, a tool limit and heuristic scoring remain limitations. No new full evaluation was run for deployment.
+The latest measured results remain 36% baseline, 52% improved and 60% holdout. No measured safety violations; incomplete previews, stream failures, a tool limit and heuristic scoring remain limitations. Mean latency increased from 7.97 to 11.45 seconds. An intermittent signup HTTP 500 remains unexplained; later signup checks succeeded. No new full evaluation was run for deployment.
 
 ## Local setup
 

@@ -2,6 +2,19 @@
 
 Twiggy Genie is a conversational food-ordering app for English, Hindi and Hinglish. Gemini uses authenticated MCP tools to discover dishes and prepare carts. The server enforces dietary, allergen, availability and spending constraints. Checkout requires an exact preview and explicit human approval; orders above INR 2,000 require a second decision. Tracking uses a persisted simulated delivery lifecycle.
 
+## Submission fields
+
+- Project: Twiggy Genie
+- Repository: https://github.com/kaushalkumar1006/twiggy-genie
+- Live link: pending public deployment. Do not submit a local address.
+- Three-line description:
+
+> Discover real food in English, Hindi or Hinglish with Gemini and eight authenticated MCP tools.<br>
+> Server-side checks enforce diet, allergens, availability and budget before human-approved checkout.<br>
+> Follow simulated delivery events and inspect reproducible evaluation evidence covering 40 official records.
+
+[20-minute walkthrough](WALKTHROUGH.md) | [Round 2 portal](https://acciojob.com/aiopen)
+
 ## Links
 
 | Deliverable | Status or location |
@@ -26,7 +39,7 @@ Twiggy Genie is a conversational food-ordering app for English, Hindi and Hingli
 
 [Comparison, methodology and limitations](docs/evaluations/phase-7c/README.md) | [Five seeded injection probes](docs/evaluations/phase-7c/injection.json)
 
-The 40 improved and holdout cases were database-audited at fixed availability with no human approvals. Zero observed violations is not a general safety guarantee. Holdout prompts reuse templates. Three provider failures, a tool limit and incomplete confirmations remain in the improved results. Intent 5 conflicts with the saved budget; Intent 6 names an absent venue. No release-time rescore or unsupported cost estimate.
+The 40 improved and holdout cases were database-audited at fixed availability with no human approvals. Zero observed violations is not a general safety guarantee. Holdout prompts reuse templates. Three provider failures, a tool limit and incomplete confirmations remain in the improved results. Intent 5 conflicts with the saved budget; Intent 6 names an absent venue. Mean latency increased from 7.97 to 11.45 seconds. The intermittent signup HTTP 500 has not been reliably reproduced or attributed; separate local connection-refused incidents were resolved by restoring the services. No release-time rescore or unsupported cost estimate.
 
 ## Verification checklist
 

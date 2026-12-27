@@ -93,3 +93,7 @@ The [Phase 7B baseline](docs/evaluations/phase-7b/live.md) retains all 25 scored
 Search loads restaurants in the saved city with applicable rating/cuisine filters, then tokenizes Unicode venue, cuisine and dish names, including common Hindi and Hinglish aliases. Generic meal words fall back to filtered menu discovery. Light and spicy are spice-level heuristics, not nutrition claims. Numbered venue queries require the complete normalized name. Saved and requested policy, price, availability and ETA checks remain server-side.
 
 Within a turn the agent reuses exact successful discovery reads, receives bounded candidates and filters menu context against compatible search IDs. Full tool events still reach the UI and unchanged evaluator. The model gets six steps but still at most eight MCP calls. An exhausted silent turn emits a recovery message. Order requests seek a preview, never approval; add-only requests remain distinct. See [live limitations](docs/evaluations/phase-7c/README.md).
+
+## Release verification boundary
+
+The local production-mode checks establish process health, CORS behavior and page delivery. The local official SDK check establishes authenticated Streamable HTTP initialization, the exact eight-tool set and an empty evaluation cart. Neither proves public reachability. See [submission status](SUBMISSION.md) for deployment evidence and [walkthrough](WALKTHROUGH.md) for the demo sequence.
