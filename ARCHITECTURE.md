@@ -25,7 +25,7 @@ When an MCP preview is returned, `ChatOrderApproval` binds its user, conversatio
 
 Before accepting approval, the server rechecks confirmation state, cart version/content, current prices, profile policy, budget, and expiry. Cart/profile changes proactively invalidate pending approvals; price changes are caught by the current-price check. An atomic approval state transition protects against replay and concurrent checkout. Orders above ₹2,000 require a second explicit human approval before the existing high-value approval and checkout services run. Rejection invalidates the underlying preview.
 
-Provider-mocked unit and isolated-database integration tests are deterministic; they do not establish availability or behavior of a live LLM provider. `pnpm test:live:chat` runs a small opt-in provider flow against an isolated seeded schema and a fresh evaluation user.
+Provider-mocked unit and isolated-database integration tests are deterministic; they do not establish availability or behavior of a live LLM provider. The live Gemini workflow was verified with `pnpm test:live:chat`: one clarification, one search, menu validation, cart addition and quantity edit, exact ₹456 preview for seeded dish D0009, explicit human approval, checkout, and `DELIVERED` tracking. The run passed without modifying isolated restaurant hours.
 
 ## Data and ownership model
 

@@ -85,7 +85,7 @@ Cart, profile, price, or replacement-preview changes invalidate pending approval
 
 `pnpm test:live:chat` runs with a fresh evaluation user in the isolated `twiggy_test` schema, removes only that user, and requires an already migrated, seeded isolated database plus a provider API key. It never falls back to the main schema. The runner chooses an official vegetarian dish with known allergens, no peanuts, and a unit price at or below ₹250. If the restaurant's original hours are closed at test time, only its hours in the isolated test schema are temporarily set to `00:00-23:59` and restored before exit; this does not represent live restaurant availability.
 
-Gemini live ordering reached the exact preview, explicit approval, checkout, and a `DELIVERED` tracking response for seeded dish D0009 (₹228 each, quantity two). The final command was marked failed only because the runner checked `id` while the tracking API returns `orderId`; the assertion has been corrected, but no further live-provider request was made. The trace also confirmed one restaurant search, menu verification, cart addition/edit, and a ₹456 preview. Deterministic mocked tests do not establish live provider behavior.
+Phase 5 live verification is complete: `pnpm test:live:chat` returned `status=passed`, `mocked=false`, `provider=gemini`, one clarification, and `isolatedAvailabilityFixture=false`. For seeded dish D0009 (₹228 each), the workflow searched once, verified its menu, added it, changed quantity to two, showed the exact ₹456 preview (45,600 paise), obtained explicit approval, checked out, and tracked the order to `DELIVERED`. This is live-provider evidence, distinct from deterministic mocked tests.
 
 ## Verification
 

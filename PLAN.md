@@ -8,7 +8,7 @@
 - [x] Phase 4A: Stateless authenticated MCP server and commerce tools
 - [ ] Phase 4B: Remaining MCP phase work
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
-- [ ] Phase 5B: Server-side human approval gate (implementation complete; final live smoke-test assertion correction pending verification)
+- [x] Phase 5B: Server-side human approval gate and live workflow verification
 - [ ] Phase 6: Frontend and live tracking
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
@@ -57,7 +57,7 @@ Implemented an authenticated human approval flow for model-generated order previ
 
 The server revalidates the confirmation, cart contents/version, current prices, profile policy, budget, and expiry before checkout. Cart/profile changes invalidate pending approvals; price changes are detected at approval. Replaced previews, stale and expired confirmations, rejection, replay, and concurrent approval are guarded. Orders above ₹2,000 require a second explicit human approval. Structured SSE events report preview, approval required/rejected, order placed, and errors.
 
-Deterministic coverage exercises low- and high-value checkout, no order before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement-preview changes, ambiguous and rejected replies, concurrent approval submissions, and model-generated checkout attempts following untrusted tool content. The opt-in live provider command attempts clarification, search/cart edit, preview, and explicit approval against a fresh evaluation user in the isolated test schema; mocked tests are not represented as live provider verification.
+Deterministic coverage exercises low- and high-value checkout, no order before approval, foreign/replayed/expired/stale approvals, cart/price/profile/replacement-preview changes, ambiguous and rejected replies, concurrent approval submissions, and model-generated checkout attempts following untrusted tool content. The live provider workflow was separately verified against a fresh evaluation user in the isolated test schema; mocked tests are not represented as live provider verification.
 
 ### Phase 5B verification and migration deployment
 
@@ -71,9 +71,8 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 - An instrumented live trace at 1:46 a.m. IST showed zero Bengaluru matches because every restaurant there was outside its opening hours. The runner now selects an official seeded vegetarian dish with known allergens, no peanuts, and a unit price no greater than ₹250; if necessary it changes only the selected restaurant's hours in `twiggy_test` for the test and restores them in `finally`.
 - A subsequent live trace exposed that the MCP SDK omitted `add_to_cart` properties from `tools/list` when its registered schema was wrapped in Zod `superRefine`. The tool now publishes the plain object schema and applies conditional validation in the handler. The database integration test verifies `dishId` is required in the published schema and that invalid quantity edits still return `VALIDATION_ERROR`.
 - The agent instructions now limit each turn to the requested action, forbid previewing before the user asks, direct cart edits to `view_cart`, and prohibit repeating searches or relaxing policy after a refusal. Mocked tests verify one search → menu → add, then cart view/edit → preview, with no premature preview or redundant search.
-- A real Gemini flow then asked one clarification, made one successful search, verified the menu, added seeded dish D0009 at ₹228, set quantity to two, and produced the exact ₹456 preview. Explicit human approval placed the order; the tracking endpoint returned `DELIVERED`.
-- That live command exited nonzero only because its tracking assertion expected `id`; the existing tracking contract returns `orderId`. The assertion has been corrected, but no additional live-provider request was made. The workflow itself reached delivery status, while the final smoke-test command status remains pending re-verification.
-- Phase 6 remains unstarted.
+- The successful manual `pnpm test:live:chat` run reported `status=passed`, `mocked=false`, `provider=gemini`, one clarification, no isolated availability fixture, a ₹456 preview (45,600 paise), and quantity two. It performed one successful search, menu verification, cart addition/edit, explicit human approval, checkout, and order tracking; tracked status was `DELIVERED`.
+- Phase 5 is fully verified. Phase 6 remains unstarted.
 
 ## Phase 1 verified results
 
