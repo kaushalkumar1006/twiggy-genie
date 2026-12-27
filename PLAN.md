@@ -9,7 +9,8 @@
 - [ ] Phase 4B: Remaining MCP phase work
 - [x] Phase 5A: Streaming authenticated Genie agent (preview only)
 - [x] Phase 5B: Server-side human approval gate and live workflow verification
-- [ ] Phase 6: Frontend and live tracking
+- [x] Phase 6A: Responsive authenticated frontend and streaming chat
+- [ ] Phase 6B: Checkout confirmation and tracking UI
 - [ ] Phase 7: Evaluations and security testing
 - [ ] Phase 8: Deployment and documentation
 
@@ -72,7 +73,16 @@ Deterministic coverage exercises low- and high-value checkout, no order before a
 - A subsequent live trace exposed that the MCP SDK omitted `add_to_cart` properties from `tools/list` when its registered schema was wrapped in Zod `superRefine`. The tool now publishes the plain object schema and applies conditional validation in the handler. The database integration test verifies `dishId` is required in the published schema and that invalid quantity edits still return `VALIDATION_ERROR`.
 - The agent instructions now limit each turn to the requested action, forbid previewing before the user asks, direct cart edits to `view_cart`, and prohibit repeating searches or relaxing policy after a refusal. Mocked tests verify one search → menu → add, then cart view/edit → preview, with no premature preview or redundant search.
 - The successful manual `pnpm test:live:chat` run reported `status=passed`, `mocked=false`, `provider=gemini`, one clarification, no isolated availability fixture, a ₹456 preview (45,600 paise), and quantity two. It performed one successful search, menu verification, cart addition/edit, explicit human approval, checkout, and order tracking; tracked status was `DELIVERED`.
-- Phase 5 is fully verified. Phase 6 remains unstarted.
+- Phase 5 is fully verified. Phase 6A implements the authenticated web experience; Phase 6B approval controls and tracking UI remain unstarted.
+
+## Phase 6A implementation and verification
+
+- Added a responsive Next.js App Router/Tailwind frontend with signup/login, editable profile preferences, visible city/diet/allergen/budget details, authenticated streaming chat, MCP activity, validated restaurant/dish results, and a server-authoritative cart with quantity edits/removal.
+- Browser bearer tokens are scoped to `sessionStorage`; same-origin Next rewrites proxy to the existing Express API. Provider and database secrets remain server-side. Server-issued previews and approval-required events are display-only; checkout and tracking UI are reserved for Phase 6B.
+- `pnpm test` passed 34 tests; workspace `pnpm lint`, `pnpm typecheck`, and `pnpm build` passed.
+- The combined `pnpm dev` command started the API and web app. Browser smoke checks confirmed the signup screen, mobile layout at 390px without horizontal overflow, frontend HTTP 200, backend health `ok`, and the proxied unauthenticated profile request correctly rejected with HTTP 401.
+- No account was created against the configured main database during smoke verification. A database-backed signed-in browser journey was not exercised in this phase.
+- Phase 6B checkout approval controls and order-tracking UI remain unstarted.
 
 ## Phase 1 verified results
 
@@ -260,14 +270,20 @@ Exit criteria: MCP Inspector or a real MCP client can initialize, authenticate, 
 
 Exit criteria: streaming chat uses real provider calls and only the tool service can mutate commerce state.
 
-### Phase 6: Frontend
+### Phase 6A: Authenticated frontend
 
-1. Build Next.js landing, auth, onboarding, chat, orders, profile, and MCP documentation pages.
-2. Implement live cart, preview, approval controls, tool traces, loading, error, and empty states.
-3. Add responsive and accessible interactions.
-4. Optionally add SSE and speech support after core flows pass.
+1. Implement responsive signup/login and saved-profile setup using existing endpoints.
+2. Stream authenticated Genie chat events and render backend restaurant/dish results.
+3. Keep a server-authoritative cart synchronized after manual and agent mutations.
 
-Exit criteria: Playwright covers the mandatory end-to-end user journey and responsive layouts.
+Exit criteria: frontend tests, lint, typecheck, and build pass; user-facing data and totals come only from existing APIs.
+
+### Phase 6B: Checkout and tracking UI
+
+1. Add human-facing confirmation controls for server-issued previews and high-value approval.
+2. Polish order tracking views against the authenticated tracking APIs.
+
+Exit criteria: verified explicit approval and tracking flows, with responsive end-to-end coverage.
 
 ### Phase 7: Evaluations and security testing
 

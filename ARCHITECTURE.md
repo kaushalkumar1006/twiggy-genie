@@ -7,9 +7,13 @@ The repository is a strict TypeScript pnpm monorepo:
 - `apps/server`: Express authentication, profile, restaurant, cart, and order APIs.
 - `packages/contracts`: shared Zod input validation.
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
-- `apps/web`: reserved for the future Next.js frontend.
+- `apps/web`: Next.js App Router frontend with Tailwind styling.
 
-Phases 3, 4A, 5A, and 5B are implemented. The frontend remains out of scope.
+Phases 3, 4A, 5A, 5B, and 6A are implemented. Phase 6B checkout and tracking UI polish remain out of scope.
+
+## Web application (Phase 6A)
+
+The frontend uses Next.js App Router, React, and Tailwind. Its same-origin `/api/*` rewrite targets the Express API, so browser requests use the existing authenticated endpoints and SSE contract. Opaque bearer tokens are stored in tab-scoped `sessionStorage`, never serialized into HTML or exposed to model/database credentials. The UI reads server-backed profile, restaurant, menu, and cart data; cart edits call the existing REST endpoints and totals are only displayed from server responses. Chat events are validated using the shared `ChatStreamEventSchema`; untrusted names are rendered as escaped text. Preview and approval-required events are display-only until Phase 6B.
 
 ## Authenticated MCP transport (Phase 4A)
 

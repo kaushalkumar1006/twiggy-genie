@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  background: #fbf8f2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(243, 203, 165, .22), transparent 31rem),
+    #fbf8f2;
+  color: #25211f;
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+input,
+select {
+  width: 100%;
+  border: 1px solid #ece7df;
+  border-radius: .75rem;
+  background: #fffdfa;
+  padding: .7rem .8rem;
+  color: #25211f;
+  font-size: .875rem;
+}
+
+input::placeholder {
+  color: #aaa29a;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(231, 109, 59, .38);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #f6d4bf;
+}
+
+.scrollbar-soft {
+  scrollbar-color: #ddd2c6 transparent;
+  scrollbar-width: thin;
+}
+
+.chat-markdown p {
+  margin: 0 0 .65rem;
+}
+
+.chat-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

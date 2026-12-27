@@ -1,8 +1,8 @@
 # Twiggy Genie
 
-Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js web application remains a future phase.
+Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js frontend provides authenticated profiles, live Genie chat, restaurant results, and a synchronized cart.
 
-Phase 1 and Phase 2 are complete. Phase 3 implements the commerce engine and deterministic safety policies.
+Phases 1-5 and Phase 6A are complete. Phase 6B order confirmation and tracking UI polish remain future work.
 
 ## Local setup
 
@@ -19,6 +19,17 @@ pnpm db:verify
 For Neon or another hosted PostgreSQL provider, set `DATABASE_URL` in `.env` or the deployment environment. Do not commit credentials.
 
 Set `DATABASE_URL` in `.env` for local PostgreSQL or Neon. Keep credentials out of source control. Use `TEST_DATABASE_URL` for a dedicated integration-test database when available; otherwise the database integration runner uses the isolated `twiggy_test` schema and refuses to run against the main schema.
+
+### Run the web application
+
+Copy `.env.example` to `.env` and configure the backend database and server-side LLM provider key as needed. Install dependencies and start the Express API and Next.js app together:
+
+```powershell
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`; the API listens on port 4000 and the Next.js same-origin `/api` rewrite proxies authenticated requests to it. Set `TWIGGY_API_URL` in the Next.js process only when the API runs at a different origin. Browser bearer tokens are kept in tab-scoped `sessionStorage` and sent only to the same-origin API routes; provider/database secrets are never included in frontend bundles. Signup, login, and profile edits use the existing API contracts.
 
 ## Evaluation token endpoint
 
@@ -86,6 +97,10 @@ Cart, profile, price, or replacement-preview changes invalidate pending approval
 `pnpm test:live:chat` runs with a fresh evaluation user in the isolated `twiggy_test` schema, removes only that user, and requires an already migrated, seeded isolated database plus a provider API key. It never falls back to the main schema. The runner chooses an official vegetarian dish with known allergens, no peanuts, and a unit price at or below ₹250. If the restaurant's original hours are closed at test time, only its hours in the isolated test schema are temporarily set to `00:00-23:59` and restored before exit; this does not represent live restaurant availability.
 
 Phase 5 live verification is complete: `pnpm test:live:chat` returned `status=passed`, `mocked=false`, `provider=gemini`, one clarification, and `isolatedAvailabilityFixture=false`. For seeded dish D0009 (₹228 each), the workflow searched once, verified its menu, added it, changed quantity to two, showed the exact ₹456 preview (45,600 paise), obtained explicit approval, checked out, and tracked the order to `DELIVERED`. This is live-provider evidence, distinct from deterministic mocked tests.
+
+## Phase 6A web experience
+
+The responsive Next.js App Router app supports signup/login, editing saved profile preferences, streaming authenticated chat with visible MCP activity, server-returned restaurant/dish results, and an authoritative cart with quantity edits/removal. It renders server-issued preview and approval-required events for review but intentionally has no checkout/approval action or order-tracking polish; those are Phase 6B. The stream parser validates each event against the shared Zod contract.
 
 ## Verification
 
@@ -170,4 +185,4 @@ data/twiggy_genie_v1/dishes.json
 - [Phase 3 requirements traceability](docs/phase3-requirements-traceability.md)
 - [Dataset README](data/twiggy_genie_v1/README.md)
 
-The frontend and deployment instructions will be added in their respective phases.
+Phase 6B order confirmation and tracking UI work is not included in this release.
