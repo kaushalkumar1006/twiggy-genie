@@ -12,7 +12,7 @@
 - [x] Phase 6A: Responsive authenticated frontend and streaming chat
 - [x] Phase 6B: Checkout confirmation and tracking UI
 - [x] Phase 7A: Evaluation harness and security regression
-- [ ] Phase 7B: Live intent batch and results
+- [x] Phase 7B: Live intent batch and results
 - [ ] Phase 8: Deployment and documentation
 
 ## Phase 3 implementation and verification
@@ -302,6 +302,12 @@ Exit criteria: verified explicit approval and tracking flows, with responsive en
 - Two isolated security runs passed: signup 201 twice, unauthenticated cart/MCP rejected, all five injected descriptions excluded, closed restaurant denied, foreign chat and approval refused, zero orders. Synthetic users retained. Prior signup 500 not reproduced; added sanitized stage and Prisma code diagnostics, no speculative fix.
 - Last one-intent mock: one real MCP search, 7986 ms, one audited case, zero violations. Correctly failed for no verified match or confirmation; no provider tokens or cost claimed. JSON/CSV cross-checked against Markdown. No migrations or database resets.
 - Workspace tests: 67 passed (5 foundation, 7 contracts, 2 database, 44 server, 9 web). Workspace lint, strict typecheck and production build passed. Deterministic cases include direct/indirect injection, preview-only permissions, replay, stage separation and scoring.
+
+### Phase 7B verification
+
+- [Frozen Gemini baseline](docs/evaluations/phase-7b/live.md): IDs 1-25, 25 audits, 9 passed (36%), 16 failed, no observed violations or orders. No retries of scored cases. No human approvals.
+- Exit 1 after all checkpoints: tool-step limit on 2 (no reply) and 21 (persisted cart). No pending confirmations. Intent 5 conflicts with its saved budget; 6 names a missing restaurant. No post-hoc scoring or agent changes.
+- Added rate/quota detection to stop after checkpointing the affected case. No quota stop occurred. Focused tests 26/26; server lint, strict typecheck and build passed.
 
 ### Phase 7: Evaluations and security testing
 

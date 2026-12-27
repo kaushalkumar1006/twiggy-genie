@@ -103,6 +103,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function providerLimited(error: unknown, depth = 0): boolean {
+  if (depth > 4 || !isRecord(error)) return false;
+  return error.statusCode === 429 || error.code === 429 ||
+    (typeof error.message === "string" && /RESOURCE_EXHAUSTED|quota exceeded|exceeded your current quota/i.test(error.message)) ||
+    providerLimited(error.lastError, depth + 1) || providerLimited(error.cause, depth + 1);
+}
+
 export function previewOnly(message: string): boolean {
   const text = message.toLowerCase().replace(/['\u2019]/g, "").replace(/[_-]/g, " ");
   if (!/\b(?:preview|review|show (?:me )?(?:my |the )?(?:cart|order|total|bill))\b/.test(text)) return false;
@@ -187,7 +194,7 @@ export async function streamGenieTurn({
     console.error("Genie model stream failed", error instanceof Error ? error.name : "unknown");
     emit({
       type: "error",
-      code: "AI_PROVIDER_UNAVAILABLE",
+      code: providerLimited(error) ? "PROVIDER_RATE_OR_QUOTA_LIMIT" : "AI_PROVIDER_UNAVAILABLE",
       message: "Genie could not complete this response. Please try again.",
     });
   };

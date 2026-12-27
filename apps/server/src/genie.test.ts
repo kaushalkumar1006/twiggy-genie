@@ -1,7 +1,7 @@
 import { injected } from "./evals/config.js";
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV3 } from "ai/test";
-import { configuredGenieModel, previewOnly, streamGenieTurn } from "./genie.js";
+import { configuredGenieModel, providerLimited, previewOnly, streamGenieTurn } from "./genie.js";
 
 type ModelStreamPart = Awaited<ReturnType<MockLanguageModelV3["doStream"]>>["stream"] extends ReadableStream<
   infer Part
@@ -469,4 +469,10 @@ describe("current-turn cart permissions", () => {
     expect(model.doStreamCalls[0]?.tools?.map(t => t.name)).not.toContain("add_to_cart");
     expect(previewOnly("Change it to two and preview.")).toBe(false);
   });
+});
+
+it("recognizes provider quota errors wrapped by SDK retries without exposing the payload", () => {
+  expect(providerLimited({ lastError: { statusCode: 429 } })).toBe(true);
+  expect(providerLimited(new Error("RESOURCE_EXHAUSTED"))).toBe(true);
+  expect(providerLimited({ statusCode: 503 })).toBe(false);
 });

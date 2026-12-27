@@ -132,5 +132,6 @@ export async function batch(app: Express, origin: string, intents: Intent[], ava
     console.info("Intent", intent.id, result.success ? "PASS" : "FAIL", result.reasons, result.violations);
     if (rows.length === intents.length) console.info(JSON.stringify(summary));
     if (!verified || data.errors.length || result.violations.length) process.exitCode = 1;
+    if (data.errors.includes("PROVIDER_RATE_OR_QUOTA_LIMIT")) break;
   }
 }
