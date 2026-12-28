@@ -8,8 +8,13 @@
 
 Verification: 83 workspace tests passed, plus the new focused admin capability test. Lint, strict typecheck and production build passed. No deploy or evaluation rerun.
 
+## Preview verification
+
+- [Protected Vercel preview](https://twiggy-genie-v2-preview.vercel.app) at 7ec7470 uses a separate [Render API](https://twiggy-genie-v2-api.onrender.com/health), Neon twiggy_test schema and separate auth pepper. Production was not changed.
+- Edge smoke passed at 390px and 1366px: image, navigation, Genie tools, cart, preview, synthetic approval, tracking and cancellation. Staging MCP smoke passed; ordinary user admin access returned 403. Nominated administrator provisioning is pending. The temporary smoke access entry was revoked.
+
 ## Next phase
-- Deploy a v2 preview without changing master. Verify responsive checkout and the nominated admin account with isolated test data before promotion.
+- Verify the nominated non-evaluation administrator in staging and obtain explicit approval before promotion.
 - Improve stream observability and retry guidance only against reproducible failures.
 - Leave payments, GPS, voice and delivery portals out of scope.
 
