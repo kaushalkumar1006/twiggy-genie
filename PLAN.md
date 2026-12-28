@@ -11,12 +11,15 @@ Verification: 83 workspace tests passed, plus the new focused admin capability t
 ## Preview verification
 
 - [Protected Vercel preview](https://twiggy-genie-v2-preview.vercel.app) at 7ec7470 uses a separate [Render API](https://twiggy-genie-v2-api.onrender.com/health), Neon twiggy_test schema and separate auth pepper. Production was not changed.
-- Edge smoke passed at 390px and 1366px: image, navigation, Genie tools, cart, preview, synthetic approval, tracking and cancellation. Staging MCP smoke passed; ordinary user admin access returned 403. Nominated administrator provisioning is pending. The temporary smoke access entry was revoked.
+- Edge smoke passed at 390px and 1366px: image, navigation, Genie tools, cart, preview, synthetic approval, tracking and cancellation. Staging MCP smoke passed; ordinary user admin access returned 403. The nominated staging administrator was verified in the live UI. Counts matched the database (84 users, 120 restaurants, 3,000 dishes, 3 orders); navigation worked at 390px and 1366px. The temporary smoke access entry was revoked.
 
 ## Next phase
-- Verify the nominated non-evaluation administrator in staging and obtain explicit approval before promotion.
+- Production promoted at b6a6273 after approval. Both deployments became live; the frontend, food image, API health and anonymous admin 401 checks passed. The production database, credentials and admin allowlist were not changed.
 - Improve stream observability and retry guidance only against reproducible failures.
 - Leave payments, GPS, voice and delivery portals out of scope.
+
+## Rollback
+- Production V1 rollback targets: Render dep-dcokr3fb9u1s73f8e93g and Vercel dpl_GpuYNNQsJeqxx4EoSHHkTqEdzx7U. Roll back deployments without rewriting Git history.
 
 ## Evidence
 - [Production baseline and verification](README.md#production-verification)
