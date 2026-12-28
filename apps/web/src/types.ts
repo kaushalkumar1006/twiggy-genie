@@ -22,6 +22,7 @@ export interface User {
   name: string;
   email: string;
   isEvaluation: boolean;
+  isAdmin?: boolean;
   profile: Profile | null;
 }
 

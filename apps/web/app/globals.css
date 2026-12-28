@@ -4,7 +4,7 @@
 
 :root {
   color-scheme: light;
-  background: #fbf8f2;
+  background: #f6f5ed;
 }
 
 * {
@@ -14,10 +14,10 @@
 body {
   margin: 0;
   background:
-    radial-gradient(ellipse at 12% 0%, rgba(243, 203, 165, .22), transparent 31rem),
-    #fbf8f2;
+    radial-gradient(ellipse at 12% 0%, rgba(191, 211, 185, .32), transparent 31rem),
+    #f6f5ed;
   color: #25211f;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -78,3 +78,17 @@ textarea:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+.workspace-nav a:hover, .workspace-nav button:hover { text-decoration: underline; text-underline-offset: .3em; }
+.workspace-nav { color: #244b37; }
+.food-hero, .auth-food {
+  background-color: #14291f;
+  background-image: linear-gradient(90deg, rgba(8, 27, 18, .96), rgba(8, 27, 18, .22)), url("/food-table.jpg");
+  background-size: cover;
+  background-position: center;
+}
+.auth-food { background-position: 58% center; }
+.flagship-header { backdrop-filter: blur(12px); }
+.restaurant-card { transition: box-shadow 180ms ease; }
+.restaurant-card:hover { box-shadow: 0 12px 34px rgba(22, 53, 38, .1); }
+.composer { box-shadow: 0 -8px 24px rgba(22, 53, 38, .04); }

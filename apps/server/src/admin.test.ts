@@ -11,6 +11,7 @@ vi.mock("@twiggy/database", async importOriginal => ({
       update: async () => undefined,
     },
     user: {
+      findUnique: async () => ({ id: "verified", email: "test@example.invalid", name: "Test", isEvaluation: state.evaluation, profile: null }),
       findFirst: async ({ where }: { where: { id: string; isEvaluation: boolean } }) =>
         where.id === "verified" && where.isEvaluation === state.evaluation ? { id: where.id } : null,
       count: async () => 3,
@@ -35,6 +36,17 @@ describe("read-only operations", () => {
     vi.stubEnv("ADMIN_USER_IDS", "other");
     await request(app).get(path).expect(401);
     await authenticated().query({ userId: "other", admin: true }).expect(403);
+  });
+  it("advertises administrator navigation only for verified eligible identities", async () => {
+    vi.stubEnv("TOKEN_PEPPER", "test");
+    vi.stubEnv("ADMIN_USER_IDS", " verified ");
+    const profile = () => request(app).get("/api/auth/me").set("Authorization", "Bearer test");
+    expect((await profile().expect(200)).body.user.isAdmin).toBe(true);
+    state.evaluation = true;
+    expect((await profile().expect(200)).body.user.isAdmin).toBe(false);
+    state.evaluation = false;
+    vi.stubEnv("ADMIN_USER_IDS", "");
+    expect((await profile().expect(200)).body.user.isAdmin).toBe(false);
   });
   it("rejects evaluation identities even if misconfigured in the allowlist", async () => {
     vi.stubEnv("TOKEN_PEPPER", "test");

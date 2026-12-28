@@ -1,5 +1,12 @@
 # Agent Instructions
 
+## Git workflow
+
+- Use the existing KAUSHAL KUMAR Git identity and professional Conventional Commits.
+- Preserve accurate attribution. Do not add AI branding, generated-by signatures, or inapplicable automatic co-author trailers.
+- Do not rewrite history or force-push.
+- Keep master production-stable. Build and verify unreleased work on develop/v2.
+
 ## Workspace conventions
 
 - Use TypeScript and strict type checking throughout.

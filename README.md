@@ -2,7 +2,7 @@
 
 Twiggy Genie is a production-oriented AI food ordering platform. The Express API supports authenticated restaurant/menu search, policy-checked carts, exact order previews, human-approved checkout, persisted order tracking, an authenticated stateless MCP endpoint, and the streaming Genie chat API. The Next.js frontend provides authenticated profiles, live Genie chat, restaurant results, and a synchronized cart.
 
-[Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Submission checklist](SUBMISSION.md) | [20-minute walkthrough](WALKTHROUGH.md) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
+[Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
 
 [Customer app](https://twiggy-genie-lime-nine.vercel.app) | [API health](https://twiggy-genie-api-612y.onrender.com/health) | [Admin](https://twiggy-genie-lime-nine.vercel.app/admin)
 
@@ -25,7 +25,7 @@ Run the remote check: `pnpm --filter @twiggy/server exec tsx src/smoke-mcp.ts ht
 3. Set Render WEB_ORIGIN to the actual Vercel production origin, redeploy, and verify in a private browser. Allow-list additional exact HTTPS origins separated by commas only if needed. Ensure production is publicly accessible without hosting login.
 4. Run `pnpm --filter @twiggy/server exec tsx src/smoke-mcp.ts <HTTPS-API-ORIGIN>` from the repository root with installed dependencies and built contracts. It checks health, missing/invalid credentials, creates an evaluation account, initializes the official SDK, asserts the eight tools and empty cart, and logs out. Never paste tokens into repository files or screenshots.
 
-The backend uses LLM_PROVIDER=gemini and LLM_MODEL=gemini-3.5-flash-lite; OPENAI_API_KEY is only for an explicitly selected OpenAI provider. SESSION_TTL_HOURS is optional. For read-only /admin access, use a trusted existing ordinary account, verify its immutable user ID via the authenticated /api/auth/me response and set ADMIN_USER_IDS on the server only. It is a comma-separated allowlist, empty by default. Sign in and open /admin in the same tab. Evaluation accounts cannot be administrators.
+The backend uses LLM_PROVIDER=gemini and LLM_MODEL=gemini-3.5-flash-lite; OPENAI_API_KEY is only for an explicitly selected OpenAI provider. SESSION_TTL_HOURS is optional. For read-only /admin access, use a trusted existing ordinary account, verify its immutable user ID via the authenticated /api/auth/me response and set ADMIN_USER_IDS on the server only. It is a comma-separated allowlist, empty by default. Sign in again to refresh the Admin navigation link, or open /admin in the same tab. Evaluation accounts cannot be administrators. Keep production unchanged while validating the allowlist on the v2 environment; never grant privileges by email, browser state or a client request.
 
 ## Demo
 

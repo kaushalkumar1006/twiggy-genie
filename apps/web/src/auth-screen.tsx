@@ -54,7 +54,7 @@ export function AuthScreen({ busy, error, disconnected, onAuthenticate }: AuthSc
   return (
     <main className="mx-auto flex min-h-screen max-w-[1440px] items-center px-4 py-8 sm:px-8 lg:px-12">
       <div className="grid w-full overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-card lg:min-h-[740px] lg:grid-cols-[.92fr_1.08fr]">
-        <section className="relative hidden overflow-hidden bg-[#33251f] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+        <section className="auth-food relative hidden overflow-hidden bg-[#10271d] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
           <div className="absolute -right-24 top-28 h-80 w-80 rounded-full border border-white/10" />
           <div className="absolute -right-5 top-48 h-52 w-52 rounded-full border border-white/10" />
           <div className="absolute -bottom-28 -left-16 h-80 w-80 rounded-full bg-ember/20 blur-3xl" />

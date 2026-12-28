@@ -272,7 +272,7 @@ export function Dashboard(props: DashboardProps) {
   return (
     <main className="min-h-screen px-3 pb-6 pt-3 sm:px-6 sm:pt-5 lg:px-8">
       <div className="mx-auto max-w-[1500px]">
-        <header className="mb-4 flex items-center justify-between rounded-2xl border border-white/80 bg-white/90 px-4 py-3 shadow-sm sm:px-6">
+        <header className="flagship-header mb-4 flex items-center justify-between rounded-2xl border border-white/80 bg-white/90 px-4 py-3 shadow-sm sm:px-6">
           <Brand />
           <div className="flex items-center gap-2 sm:gap-4">
             <span className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold sm:flex ${disconnected ? "bg-red-50 text-red-700" : "bg-[#edf4ed] text-sage"}`}>
@@ -296,6 +296,12 @@ export function Dashboard(props: DashboardProps) {
             </button>
           </div>
         </header>
+        <nav aria-label="Workspace" className="workspace-nav mb-4 flex flex-wrap gap-x-5 gap-y-2 px-2 text-sm font-semibold">
+          <a href="#genie">Discover</a>
+          <button type="button" onClick={() => setProfileOpen(true)}>Preferences</button>
+          <button type="button" onClick={() => { setCartOpen(true); document.getElementById("cart")?.scrollIntoView({ block: "nearest" }); }}>Cart</button>
+          {props.user.isAdmin && <a href="/admin">Admin</a>}
+        </nav>
         {notice && <p role="status" className="mb-3 break-words rounded-xl bg-white p-4 text-sm font-bold text-sage">{notice}</p>}
         <Tracking token={props.token} orderId={orderId} revision={revision} />
 
@@ -316,7 +322,7 @@ export function Dashboard(props: DashboardProps) {
         <div className="grid items-start gap-4 lg:grid-cols-[238px_minmax(0,1fr)_310px] xl:gap-5">
           <ProfileCard profile={props.profile} user={props.user} onEdit={() => setProfileOpen(true)} />
 
-          <section className="flex min-h-[68vh] flex-col overflow-hidden rounded-[1.75rem] border border-white bg-white shadow-card lg:min-h-[calc(100vh-112px)]" aria-label="Genie conversation">
+          <section id="genie" className="flex min-h-[68vh] flex-col overflow-hidden rounded-[1.75rem] border border-white bg-white shadow-card lg:min-h-[calc(100vh-112px)]" aria-label="Genie conversation">
             <div className="flex items-center justify-between border-b border-line-soft px-5 py-4 sm:px-7">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[.18em] text-ember">Your food companion</p>
@@ -327,10 +333,11 @@ export function Dashboard(props: DashboardProps) {
 
             <div className="scrollbar-soft flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7" aria-live="polite" aria-relevant="additions text">
               {lines.length === 0 ? (
-                <div className="mx-auto flex max-w-lg flex-col items-center py-8 text-center sm:py-16">
-                  <span className="mb-5 grid h-16 w-16 place-items-center rounded-[1.4rem] bg-[#fff0e7] text-2xl text-ember">✳</span>
-                  <p className="font-serif text-3xl tracking-[-.035em]">A good meal starts here.</p>
-                  <p className="mt-3 max-w-sm text-sm leading-6 text-stone-500">Tell me what you’re craving, and I’ll find options that fit your preferences.</p>
+                <div className="mx-auto flex max-w-3xl flex-col items-center py-2 text-center sm:py-4">
+                  <div className="food-hero w-full rounded-3xl px-6 py-12 text-left text-white sm:px-8 sm:py-16">
+                    <p className="max-w-[13ch] font-serif text-4xl sm:text-5xl">Find your next favorite.</p>
+                    <p className="mt-4 max-w-[25ch] text-sm text-white/90">Explore menus that fit your tastes and preferences.</p>
+                  </div>
                   <div className="mt-7 flex flex-wrap justify-center gap-2">
                     {["Find a comforting dinner", "Show me something spicy", "I’m in the mood for dessert"].map((suggestion) => (
                       <button key={suggestion} type="button" disabled={deciding || sending} onClick={() => void sendMessage(undefined, suggestion)} className="rounded-full border border-line-soft bg-white px-3.5 py-2 text-xs font-semibold text-stone-600 transition hover:border-ember/50 hover:bg-[#fff9f5] hover:text-ember">
@@ -341,7 +348,8 @@ export function Dashboard(props: DashboardProps) {
                 </div>
               ) : lines.map((line) => <ChatBubble key={line.id} line={line} />)}
               {matches.length > 0 && (
-                <div className="space-y-3" aria-label="Restaurant results">
+                <div className="space-y-4" aria-label="Restaurant results">
+                  <h2 className="font-serif text-2xl">Matching restaurants</h2>
                   {matches.map((match) => (
                     <RestaurantCard key={match.restaurant.id} result={match} onAdd={addDish} />
                   ))}
@@ -350,17 +358,16 @@ export function Dashboard(props: DashboardProps) {
               {sending && (
                 <div className="flex items-center gap-2 pl-1 text-xs font-semibold text-stone-400" role="status">
                   <span className="flex gap-1"><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember [animation-delay:-.2s]" /><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember [animation-delay:-.1s]" /><i className="h-1.5 w-1.5 animate-bounce rounded-full bg-ember" /></span>
-                  {lines.at(-2)?.text === "Preview my current cart only." ? "Preparing preview..." : "Genie is thinking"}
+                  {lines.at(-2)?.text === "Preview my current cart only." ? "Preparing preview..." : "Checking your request..."}
                 </div>
               )}
-              {streamError && <p className="sr-only" role="alert">{streamError}</p>}
               {pending && <Checkout key={pending.confirmationId + pending.stage} pending={pending} cart={props.cart}
                 busy={deciding} sending={sending} decide={decide} />}
               <div ref={bottomRef} />
             </div>
 
-            <form onSubmit={(event) => void sendMessage(event)} className="border-t border-line-soft bg-[#fffdfa] p-3 sm:p-5">
-              {streamError && <p className="mb-2 px-2 text-xs text-red-700" role="alert">{streamError}</p>}
+            <form onSubmit={(event) => void sendMessage(event)} className="composer border-t border-line-soft bg-[#fffdfa] p-3 sm:p-5">
+              {streamError && <p className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{streamError}</p>}
               <label htmlFor="chat-message" className="sr-only">Message Genie</label>
               <div className="flex items-end gap-2 rounded-2xl border border-[#e9e1d8] bg-white p-2 shadow-sm focus-within:border-ember/60 focus-within:ring-4 focus-within:ring-ember/10">
                 <textarea
@@ -386,7 +393,7 @@ export function Dashboard(props: DashboardProps) {
             </form>
           </section>
 
-          <div className={`${cartOpen ? "fixed inset-0 z-40 flex items-end bg-black/30 p-2 sm:items-center sm:justify-center" : ""} lg:static lg:block`}>
+          <div id="cart" className={`${cartOpen ? "fixed inset-0 z-40 flex items-end bg-black/30 p-2 sm:items-center sm:justify-center" : ""} lg:static lg:block`}>
             {cartOpen && <button type="button" className="absolute inset-0 -z-10 cursor-default lg:hidden" aria-label="Close cart" onClick={() => setCartOpen(false)} />}
             <div className={`${cartOpen ? "max-h-[85vh] w-full overflow-y-auto rounded-[1.75rem] shadow-2xl sm:max-w-md" : "hidden lg:block"}`}>
               <CartPanel
@@ -492,12 +499,13 @@ const RestaurantResultSchema = z.object({
 
 function RestaurantCard({ result, onAdd }: { result: RestaurantResult; onAdd: (dishId: string) => Promise<void> }) {
   return (
-    <article className="overflow-hidden rounded-2xl border border-line-soft bg-white shadow-sm">
-      <div className="flex items-start justify-between gap-3 bg-[#fffaf5] px-4 py-3">
+    <article className="restaurant-card overflow-hidden rounded-2xl border border-line-soft bg-white shadow-sm">
+      <div className="flex items-start justify-between gap-3 bg-[#eef3ec] px-4 py-4">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-extrabold text-ink">{result.restaurant.name}</h3>
           <p className="mt-1 text-[11px] text-stone-500">{result.restaurant.cuisine} · {result.restaurant.city}</p>
         </div>
+        <span className="sr-only">{result.restaurant.isOrderable ? "Accepting orders" : "Not accepting orders"}</span>
         <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-stone-600">★ {result.restaurant.rating.toFixed(1)}</span>
       </div>
       <div className="divide-y divide-line-soft px-4">
@@ -571,8 +579,8 @@ function Checkout({ pending, cart, busy, sending, decide }: {
 
 function PreviewCard({ preview }: { preview: OrderPreview }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#efd8c8] bg-[#fffaf5]" aria-label="Server-issued order preview">
-      <div className="flex items-start justify-between gap-3 border-b border-[#f0e0d4] px-4 py-3">
+    <section className="overflow-hidden rounded-2xl border border-[#d7e5d6] bg-[#f2f7ef]" aria-label="Server-issued order preview">
+      <div className="flex items-start justify-between gap-3 border-b border-[#dce9d9] px-4 py-3">
         <div><p className="text-[10px] font-bold uppercase tracking-[.15em] text-ember">Order preview</p><h3 className="mt-1 text-sm font-extrabold">{preview.restaurant.name}</h3></div>
         <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-stone-500">Expires {new Date(preview.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
       </div>
@@ -644,7 +652,7 @@ function CartPanel({
   return (
     <section className="rounded-[1.5rem] border border-white bg-white p-5 shadow-card" aria-label="Your cart">
       <div className="mb-4 flex items-center justify-between">
-        <div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-stone-400">Your picks</p><h2 className="mt-1 font-serif text-2xl">Your cart <span className="font-sans text-sm font-bold text-stone-400">({items.reduce((sum, item) => sum + item.quantity, 0)})</span></h2></div>
+        <div><p className="sr-only">Server-calculated totals</p><h2 className="font-serif text-2xl">Your cart <span className="font-sans text-sm font-bold text-stone-400">({items.reduce((sum, item) => sum + item.quantity, 0)})</span></h2></div>
         <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xl text-stone-400 hover:bg-stone-100 lg:hidden" aria-label="Close cart">×</button>
       </div>
 

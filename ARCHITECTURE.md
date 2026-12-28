@@ -96,4 +96,4 @@ Within a turn the agent reuses exact successful discovery reads, receives bounde
 
 ## Release verification boundary
 
-Public HTTPS verification covered the customer flow, simulated checkout and cancellation, protected admin API, and official client access to `https://twiggy-genie-api-612y.onrender.com/mcp` using a fresh token from `POST https://twiggy-genie-api-612y.onrender.com/api/eval/token`. See [submission status](SUBMISSION.md) and [walkthrough](WALKTHROUGH.md).
+Public HTTPS verification covered the customer flow, simulated checkout and cancellation, protected admin API, and official client access to `https://twiggy-genie-api-612y.onrender.com/mcp` using a fresh token from `POST https://twiggy-genie-api-612y.onrender.com/api/eval/token`. See [release verification](README.md#production-verification).

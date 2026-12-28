@@ -98,6 +98,7 @@ function toPublicUser(user: {
     email: user.email,
     name: user.name,
     isEvaluation: user.isEvaluation,
+    isAdmin: isAdmin(user),
     profile: user.profile
       ? {
           name: user.profile.name,
@@ -133,6 +134,10 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S>
     throw new ApiError(400, "VALIDATION_ERROR", "Invalid request body", result.error.flatten());
   }
   return result.data;
+}
+
+function isAdmin(user: { id: string; isEvaluation: boolean }) {
+  return !user.isEvaluation && (process.env.ADMIN_USER_IDS ?? "").split(",").some(id => id.trim() === user.id);
 }
 
 function asyncRoute(handler: RequestHandler): RequestHandler {
@@ -190,9 +195,9 @@ export function createApp(options: { chat?: ChatHandlerOptions } = {}) {
 
   app.get("/api/admin/overview", requireAuth, asyncRoute(async (req, res) => {
     const userId = (req as AuthenticatedRequest).auth?.userId;
-    const allowed = (process.env.ADMIN_USER_IDS ?? "").split(",").map(id => id.trim());
-    if (!userId || !allowed.includes(userId) ||
-        !await prisma.user.findFirst({ where: { id: userId, isEvaluation: false }, select: { id: true } })) {
+    const admin = userId && isAdmin({ id: userId, isEvaluation: false }) &&
+      await prisma.user.findFirst({ where: { id: userId, isEvaluation: false }, select: { id: true } });
+    if (!admin) {
       throw new ApiError(403, "FORBIDDEN", "Administrator access required");
     }
     const [users, restaurants, dishes, statuses, recent] = await Promise.all([
