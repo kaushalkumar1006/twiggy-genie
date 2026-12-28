@@ -6,6 +6,10 @@ for (const group of [
   "dosa dosas डोसा", "idli idly इडली", "dal daal दाल", "thali थाली", "masala मसाला",
   "spicy teekha tikha teekhi mirch मसालेदार तीखा", "veg vegetarian shakahari शाकाहारी",
   "jain जैन", "light halka हल्का", "food khana खाना meal lunch dinner breakfast नाश्ता bhojan भोजन",
+  "potato potatoes aloo alu आलू", "cauliflower gobi gobhi गोभी", "spinach palak पालक",
+  "chickpeas chana chhole chole छोले चना", "lentils lentil pulses", "noodles noodle chowmein नूडल्स",
+  "mushroom mushrooms मशरूम", "kebab kabab kebabs kababs कबाब", "pulao pulav pilaf पुलाव",
+  "tandoori तंदूरी", "butter makhan मक्खन",
   "healthy sehatmand", "fried फ्राइड", "south दक्षिण", "indian भारतीय", "north उत्तर",
 ]) {
   const words = group.split(" ");
@@ -21,6 +25,12 @@ export function normalizedFood(value: string) {
 }
 
 const filler = new Set(["a","some","something","please","mujhe","chahiye","मुझे","चाहिए","kuch","कुछ","food","dish","dishes","options","restaurant","restaurants","for","order","find","show","me","get"]);
+
+export function mealUnitCap(saved: number | null, perDish?: number, total?: number, partySize = 1) {
+  const groupTotal = Math.min(saved ?? Infinity, total ?? Infinity);
+  const cap = Math.min(perDish ?? Infinity, Math.floor(groupTotal / partySize));
+  return Number.isFinite(cap) ? cap : undefined;
+}
 
 export function discovery(keyword = "") {
   const raw = tokens(keyword);

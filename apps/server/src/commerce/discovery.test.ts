@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discovery, normalizedFood } from "./discovery.js";
+import { discovery, mealUnitCap, normalizedFood } from "./discovery.js";
 
 const kitchen = { name: "River Cafe 17", cuisine: "South Indian" };
 const dish = { name: "Masala Dosa", spiceLevel: 3 };
@@ -20,5 +20,18 @@ describe("food discovery", () => {
     expect(discovery("RIVER-CAFE 17").matches(kitchen,dish)).toBe(true);
     expect(discovery("prawn dosa").matches(kitchen,dish)).toBe(false);
     expect(discovery("biriyani").matches(kitchen,{ ...dish, name: "Dum Biryani" })).toBe(true);
+  });
+});
+describe("group budgeting", () => {
+  it("floors the strictest total in integer paise, and preserves a lower unit ceiling", () => {
+    expect(mealUnitCap(50001, 16000, 70000, 3)).toBe(16000);
+    expect(mealUnitCap(50001, undefined, 49001, 3)).toBe(16333);
+    expect(mealUnitCap(null, undefined, undefined, 3)).toBeUndefined();
+    expect(mealUnitCap(null, undefined, 0, 3)).toBe(0);
+  });
+  it("matches ingredient aliases without matching unrelated items", () => {
+    expect(discovery("gobhi").matches(kitchen, { ...dish, name: "Cauliflower Masala" })).toBe(true);
+    expect(discovery("आलू").matches(kitchen, dish)).toBe(false);
+    expect(discovery("आलू").matches(kitchen, { ...dish, name: "Potato Roast" })).toBe(true);
   });
 });

@@ -339,7 +339,7 @@ export function Dashboard(props: DashboardProps) {
                     <p className="mt-4 max-w-[25ch] text-sm text-white/90">Explore menus that fit your tastes and preferences.</p>
                   </div>
                   <div className="mt-7 flex flex-wrap justify-center gap-2">
-                    {["Find a comforting dinner", "Show me something spicy", "I’m in the mood for dessert"].map((suggestion) => (
+                    {["Find a meal within my budget", "Plan dinner for 4", "Show me something spicy"].map((suggestion) => (
                       <button key={suggestion} type="button" disabled={deciding || sending} onClick={() => void sendMessage(undefined, suggestion)} className="rounded-full border border-line-soft bg-white px-3.5 py-2 text-xs font-semibold text-stone-600 transition hover:border-ember/50 hover:bg-[#fff9f5] hover:text-ember">
                         {suggestion}
                       </button>
@@ -367,6 +367,12 @@ export function Dashboard(props: DashboardProps) {
             </div>
 
             <form onSubmit={(event) => void sendMessage(event)} className="composer border-t border-line-soft bg-[#fffdfa] p-3 sm:p-5">
+              {lines.length > 0 && !!props.cart?.items.length && !pending && !sending && !deciding && (
+                <button type="button" onClick={() => void sendMessage(undefined, "Preview my current cart only.")}
+                  className="mb-3 rounded-full border border-line-soft bg-white px-3 py-2 text-xs font-semibold text-sage">
+                  Review saved cart
+                </button>
+              )}
               {streamError && <p className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{streamError}</p>}
               <label htmlFor="chat-message" className="sr-only">Message Genie</label>
               <div className="flex items-end gap-2 rounded-2xl border border-[#e9e1d8] bg-white p-2 shadow-sm focus-within:border-ember/60 focus-within:ring-4 focus-within:ring-ember/10">
@@ -513,7 +519,7 @@ function RestaurantCard({ result, onAdd }: { result: RestaurantResult; onAdd: (d
           <div key={dish.id} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-stone-800">{dish.name}</p>
-              <p className="mt-1 text-xs text-stone-500">{formatPaise(dish.pricePaise)} · {allergenSummary(dish)}</p>
+              <p className="mt-1 text-xs text-stone-500">{formatPaise(dish.pricePaise)} · {allergenSummary(dish)}{dish.etaMinutes !== null && ` · ~${dish.etaMinutes} min`}</p>
             </div>
             <button type="button" disabled={!result.restaurant.isOrderable} onClick={() => void onAdd(dish.id)} aria-label={`Add ${dish.name} to cart`} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#f4c9b0] text-lg font-semibold text-ember transition hover:bg-[#fff0e7] disabled:cursor-not-allowed disabled:border-stone-200 disabled:text-stone-300">+</button>
           </div>

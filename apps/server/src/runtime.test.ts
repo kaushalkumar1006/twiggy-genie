@@ -10,10 +10,10 @@ describe("hosted runtime", () => {
     }
   });
   it("routes explicit standalone previews without model mutations", () => {
-    for (const text of ["Preview my current cart only.", "preview_order", "Show me a preview", "Please preview my cart!"]) {
+    for (const text of ["Preview my current cart only.", "preview_order", "Show me a preview", "Please preview my cart!", "Mera cart ka preview dikhao", "मेरा कार्ट दिखाओ"]) {
       expect(cartPreviewCommand(text)).toBe(true);
     }
-    for (const text of ["add two and preview", "don't preview", "confirm order", "preview then checkout"]) {
+    for (const text of ["add two and preview", "don't preview", "confirm order", "preview then checkout", "mera cart ka preview dikhao aur add karo"]) {
       expect(cartPreviewCommand(text)).toBe(false);
     }
   });

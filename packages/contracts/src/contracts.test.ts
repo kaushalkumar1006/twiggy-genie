@@ -8,6 +8,7 @@ import {
   EvalTokenSchema,
   LoginSchema,
   ProfilePatchSchema,
+  RestaurantSearchSchema,
   SignupSchema,
   rupeesToPaiseBoundary,
 } from "./index.js";
@@ -72,4 +73,11 @@ describe("Phase 2 contracts", () => {
       decision: "approved by the assistant",
     }).success).toBe(false);
   });
+});
+
+it("accepts group meal filters without changing the existing unit-price contract", () => {
+  expect(RestaurantSearchSchema.parse({ partySize: "4", maximumMealTotalRupees: "650", maximumPriceRupees: "200" }))
+    .toMatchObject({ partySize: 4, maximumMealTotalRupees: 650, maximumPriceRupees: 200 });
+  expect(RestaurantSearchSchema.safeParse({ partySize: 0 }).success).toBe(false);
+  expect(RestaurantSearchSchema.safeParse({ maximumMealTotalRupees: -1 }).success).toBe(false);
 });

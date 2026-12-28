@@ -77,6 +77,8 @@ export const RestaurantSearchSchema = z.object({
   allergens: z.array(AllergenSchema).max(20).optional(),
   minimumRating: z.coerce.number().finite().min(0).max(5).optional(),
   minimumPriceRupees: z.coerce.number().finite().nonnegative().max(100000).optional(),
+  partySize: z.coerce.number().int().min(1).max(99).optional(),
+  maximumMealTotalRupees: z.coerce.number().finite().nonnegative().max(100000).optional(),
   maximumPriceRupees: z.coerce.number().finite().nonnegative().max(100000).optional(),
   spiceLevel: z.coerce.number().int().min(0).max(5).optional(),
   maximumEtaMinutes: z.coerce.number().int().positive().max(360).optional(),

@@ -13,6 +13,13 @@ Verification: 83 workspace tests passed, plus the new focused admin capability t
 - [Protected Vercel preview](https://twiggy-genie-v2-preview.vercel.app) at 7ec7470 uses a separate [Render API](https://twiggy-genie-v2-api.onrender.com/health), Neon twiggy_test schema and separate auth pepper. Production was not changed.
 - Edge smoke passed at 390px and 1366px: image, navigation, Genie tools, cart, preview, synthetic approval, tracking and cancellation. Staging MCP smoke passed; ordinary user admin access returned 403. The nominated staging administrator was verified in the live UI. Counts matched the database (84 users, 120 restaurants, 3,000 dishes, 3 orders); navigation worked at 390px and 1366px. The temporary smoke access entry was revoked.
 
+## V2.1: Genie intelligence
+
+- Added multilingual menu-name ingredient matching, normalized cuisine filtering, total/per-person budget search and group planning. Search pricing remains integer paise; checkout remains unchanged.
+- Carry explicit constraints forward in the current conversation, reuse equivalent reads, and surface a review action for saved carts. Standalone Hinglish previews use the existing deterministic approval path.
+- Verification: 48 focused tests, workspace lint, typecheck and production build passed. Staging-only Gemini probe: 4/4 turns (Hindi, Hinglish, group meal and budget-preserving follow-up), no provider errors or cart changes. The follow-up used three tools; the other turns used one each. A separate synthetic-cart check returned an exact Hinglish preview with no checkout or model call. These small probes are not a replacement for the archived evaluations.
+- No deployment changes. Production admin remains pending explicit approval.
+
 ## Next phase
 - Production promoted at b6a6273 after approval. Both deployments became live; the frontend, food image, API health and anonymous admin 401 checks passed. The production database, credentials and admin allowlist were not changed.
 - Improve stream observability and retry guidance only against reproducible failures.

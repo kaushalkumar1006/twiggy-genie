@@ -16,7 +16,7 @@ import type {
 } from "@twiggy/contracts";
 import type { z } from "zod";
 import { ApiError } from "../errors.js";
-import { discovery, normalizedFood } from "./discovery.js";
+import { discovery, mealUnitCap, normalizedFood } from "./discovery.js";
 import { isRestaurantOrderable } from "./availability.js";
 import { calculateEtaMinutes, cityCentroid } from "./eta.js";
 import { assertWithinBudget, calculateBill, HIGH_VALUE_THRESHOLD_PAISE } from "./pricing.js";
@@ -235,11 +235,11 @@ export async function searchRestaurants(userId: string, input: RestaurantSearchI
   }
 
   const query = discovery(input.keyword);
+  const cuisine = input.cuisine ? normalizedFood(input.cuisine) : undefined;
   const [restaurants, cityRestaurants] = await Promise.all([
     prisma.restaurant.findMany({
       where: {
         city: profile.city,
-        ...(input.cuisine ? { cuisine: { equals: normalizedFood(input.cuisine), mode: "insensitive" } } : {}),
         ...(input.minimumRating !== undefined ? { rating: { gte: input.minimumRating } } : {}),
       },
       include: {
@@ -261,18 +261,14 @@ export async function searchRestaurants(userId: string, input: RestaurantSearchI
   const allergens = profileAllergens(profile.allergens, input.allergens);
   const destination = profileCoordinates(profile) ?? cityCentroid(cityRestaurants);
   const minPrice = filterPrice(input.minimumPriceRupees);
-  const requestedMaxPrice = filterPrice(input.maximumPriceRupees);
-  const maxPrice =
-    profile.defaultBudgetPaise === null
-      ? requestedMaxPrice
-      : requestedMaxPrice === undefined
-        ? profile.defaultBudgetPaise
-        : Math.min(profile.defaultBudgetPaise, requestedMaxPrice);
+  const maxPrice = mealUnitCap(profile.defaultBudgetPaise, filterPrice(input.maximumPriceRupees),
+    filterPrice(input.maximumMealTotalRupees), input.partySize);
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     throw new ApiError(400, "VALIDATION_ERROR", "Minimum price cannot exceed maximum price");
   }
 
   const matches = restaurants.flatMap((restaurant) => {
+    if (cuisine !== undefined && normalizedFood(restaurant.cuisine) !== cuisine) return [];
     const orderable = isRestaurantOrderable(restaurant);
     if (input.openOnly && !orderable) return [];
 
