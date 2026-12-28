@@ -6,7 +6,7 @@ Twiggy Genie is a conversational food-ordering app for English, Hindi and Hingli
 
 - Project: Twiggy Genie
 - Repository: https://github.com/kaushalkumar1006/twiggy-genie
-- Live link: pending public deployment. Do not submit a local address.
+- Live link: https://twiggy-genie-lime-nine.vercel.app
 - Three-line description:
 
 > Discover real food in English, Hindi or Hinglish with Gemini and eight authenticated MCP tools.<br>
@@ -20,12 +20,13 @@ Twiggy Genie is a conversational food-ordering app for English, Hindi and Hingli
 | Deliverable | Status or location |
 |---|---|
 | Public source | https://github.com/kaushalkumar1006/twiggy-genie |
-| Verified application revision | [41b2a6d63f756b046b5ca552f61ace397712250d](https://github.com/kaushalkumar1006/twiggy-genie/commit/41b2a6d63f756b046b5ca552f61ace397712250d) |
+| Verified application revision | [b6768d3](https://github.com/kaushalkumar1006/twiggy-genie/commit/b6768d3) |
 | Final repository revision | [Current master commit](https://github.com/kaushalkumar1006/twiggy-genie/commits/master/) |
-| Public frontend | Pending Vercel authentication and HTTPS verification |
-| Backend | Pending Render authentication and HTTPS verification |
-| Remote MCP | Pending Render origin + /mcp (Streamable HTTP) |
-| Evaluation credentials | Pending Render origin + /api/eval/token (POST) |
+| Public frontend | https://twiggy-genie-lime-nine.vercel.app |
+| Backend | https://twiggy-genie-api-612y.onrender.com |
+| Remote MCP | https://twiggy-genie-api-612y.onrender.com/mcp (Streamable HTTP) |
+| Evaluation credentials | https://twiggy-genie-api-612y.onrender.com/api/eval/token (POST) |
+| Admin (restricted) | https://twiggy-genie-lime-nine.vercel.app/admin |
 | Architecture | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Setup, environment, deployment and demo | [README.md](README.md) |
 
@@ -48,6 +49,9 @@ The 40 improved and holdout cases were database-audited at fixed availability wi
 - [x] Local frontend signup, login, logout, real Gemini search and menu activity, cart and preview expiry. Prior checkout, cancellation and high-value evidence in [PLAN.md](PLAN.md).
 - [x] Local production-mode health, frontend and CORS checks. Local admin API returned 401/403; authorized read tested with mocks.
 - [x] Official SDK locally initialized Streamable HTTP, listed exactly eight tools and verified an empty cart with a fresh evaluation token. Missing/invalid bearer requests returned 401. MCP Inspector not installed locally.
-- [ ] Deploy free Render service and Vercel frontend, set server secrets and exact origins, and replace pending links with verified URLs.
-- [ ] Verify public HTTPS health, signup/login/logout, persistent profile, Gemini streaming, MCP, real menu, cart, confirmation, tracking, cancellation and admin restrictions from a private browser.
+- [x] Free Render Web Service and Vercel Hobby frontend deployed. Health and frontend returned 200. Exact origin configured.
+- [x] Public mobile/desktop layouts, signup 201, login 200, logout 204, persisted profile, live Gemini SSE, visible MCP search/menu, cart quantity edit and server preview.
+- [x] Public synthetic checkout: one Chilli Paneer, 22800 paise. Approval 200, persisted PLACED then CANCELLED, cancellation 200 and empty cart. No delivery or payment claimed.
+- [x] Public evaluation token 201, authenticated official SDK initialization, eight tools, empty cart and logout. Missing/invalid credentials both rejected with 401.
+- [x] Admin page loads, protected API returned 401/403. Authorized data view covered by tests, not by a privileged production login.
 - [ ] Submit GitHub and working live link through the Round 2 portal. Complete the required 20-minute AI walkthrough.

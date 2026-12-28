@@ -9,7 +9,7 @@ The repository is a strict TypeScript pnpm monorepo:
 - `packages/database`: Prisma PostgreSQL schema, migrations, dataset seed, and verification.
 - `apps/web`: Next.js App Router frontend with Tailwind styling.
 
-The public deployment target is Vercel Next.js -> same-origin /api rewrite -> Render Express -> existing Neon PostgreSQL. Gemini runs through the server SDK; commerce tools use authenticated Streamable HTTP at the Render public HTTPS origin. Production rejects a missing or loopback MCP configuration. Exact origins protect browser access; bearer verification, not CORS, enforces ownership. Render uses one trusted proxy hop. Hosting is pending external authentication.
+The production path is Vercel Next.js -> same-origin /api rewrite -> Render Express -> existing Neon PostgreSQL. Gemini runs through the server SDK; commerce tools use authenticated Streamable HTTP at the Render public HTTPS origin. Production rejects a missing or loopback MCP configuration. Exact origins protect browser access; bearer verification, not CORS, enforces ownership. Render uses one trusted proxy hop. [Vercel](https://twiggy-genie-lime-nine.vercel.app) proxies to [Render](https://twiggy-genie-api-612y.onrender.com/health). The CLI deployment uses Render's secret-file mount for the Neon URL, Gemini settings and stable authentication pepper, with Node loading it at startup. Render supplies PORT and RENDER_EXTERNAL_URL. The frontend receives only the backend origin as deployment configuration. Backend auto-deploy is off; Vercel was deployed from tracked files using its CLI.
 
 The read-only /api/admin/overview endpoint verifies a non-evaluation user against a server-only ID allowlist before querying counts, order status groups and five redacted orders. It returns no names, user IDs, addresses or order references, and disables caching. The Next.js /admin view separates those live figures from historical committed reports. There are no role assignment or mutation endpoints.
 
@@ -96,4 +96,4 @@ Within a turn the agent reuses exact successful discovery reads, receives bounde
 
 ## Release verification boundary
 
-The local production-mode checks establish process health, CORS behavior and page delivery. The local official SDK check establishes authenticated Streamable HTTP initialization, the exact eight-tool set and an empty evaluation cart. Neither proves public reachability. See [submission status](SUBMISSION.md) for deployment evidence and [walkthrough](WALKTHROUGH.md) for the demo sequence.
+Public HTTPS verification covered the customer flow, simulated checkout and cancellation, protected admin API, and official client access to `https://twiggy-genie-api-612y.onrender.com/mcp` using a fresh token from `POST https://twiggy-genie-api-612y.onrender.com/api/eval/token`. See [submission status](SUBMISSION.md) and [walkthrough](WALKTHROUGH.md).

@@ -4,7 +4,19 @@ Twiggy Genie is a production-oriented AI food ordering platform. The Express API
 
 [Public repository](https://github.com/kaushalkumar1006/twiggy-genie) | [Submission checklist](SUBMISSION.md) | [20-minute walkthrough](WALKTHROUGH.md) | [Architecture](ARCHITECTURE.md) | [Live evaluation evidence](docs/evaluations/phase-7c/README.md)
 
-**Hosting status:** public frontend, API, Streamable HTTP MCP and evaluation-token URLs pending hosting sign-in and HTTPS verification. Local addresses below are not public submission links.
+[Customer app](https://twiggy-genie-lime-nine.vercel.app) | [API health](https://twiggy-genie-api-612y.onrender.com/health) | [Admin](https://twiggy-genie-lime-nine.vercel.app/admin)
+
+- Backend: https://twiggy-genie-api-612y.onrender.com
+- Streamable HTTP MCP: `https://twiggy-genie-api-612y.onrender.com/mcp` (authenticated client, not a browser page)
+- Evaluation token: `POST https://twiggy-genie-api-612y.onrender.com/api/eval/token` with a JSON profile
+
+The free Render instance can take time to wake up. Check health first. Use a city with open restaurants; availability follows India time.
+
+## Production verification
+
+The deployed frontend and remote API were exercised over HTTPS. A synthetic account completed signup, logout, login and profile restoration. One real Gemini stream displayed restaurant and menu tool activity. Cart edits, an exact preview, explicit approval, tracking and eligible cancellation were verified. The official SDK connected to the public endpoint and listed all eight tools. Admin access returned 401 without a session and 403 for a customer. No production admin account was provisioned for the smoke test.
+
+Run the remote check: `pnpm --filter @twiggy/server exec tsx src/smoke-mcp.ts https://twiggy-genie-api-612y.onrender.com`.
 
 ## Deploy without changing Neon
 

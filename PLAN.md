@@ -14,7 +14,7 @@
 - [x] Phase 7A: Evaluation harness and security regression
 - [x] Phase 7B: Live intent batch and results
 - [x] Phase 7C: Agent discovery and reliability comparison
-- [ ] Phase 8: Deployment and documentation
+- [x] Phase 8: Deployment and documentation
 
 ## Phase 3 implementation and verification
 
@@ -341,5 +341,6 @@ Exit criteria: deployable configuration and verified documented setup are comple
 - Local signup initially failed with connection refused while the services were stopped. A generated Next trace lock then interrupted startup. Preserved the trace and restarted; frontend signup 201 and login 200, live Gemini search/menu activity, cart addition and standalone preview/expiry verified. No repeatable signup 500 or new evidence for the earlier provider failures. Missing confirmations and heuristic scoring remain documented in Phase 7C.
 - Strict standalone preview routing avoids model cart edits. Broken stream responses now give recovery guidance without retrying writes. Added production origin validation, deployment builds, official SDK smoke command and read-only administrator overview.
 - Clean source-only build: offline cache lacked a locked dependency; fetched locked packages, generated Prisma client without migrations. Workspace tests passed (83: 5 foundation, 7 contracts, 2 database, 59 server, 10 web), lint, typecheck and build passed. Production-mode local health, frontend and /admin returned 200; allowed/disallowed origins returned 200/403. Local evaluation token 201, missing/invalid MCP credentials 401, official SDK listed exactly eight tools and confirmed empty cart. Admin API 401/403 verified; authorized path covered by mocked database tests.
-- Pending: Render and Vercel sign-in, production secrets, HTTPS endpoint checks, deployment-only smoke tests and submission walkthrough. No public URL is inferred from a project name.
+- CLI deployments: [frontend](https://twiggy-genie-lime-nine.vercel.app), [admin](https://twiggy-genie-lime-nine.vercel.app/admin), [backend](https://twiggy-genie-api-612y.onrender.com/health), https://twiggy-genie-api-612y.onrender.com/mcp and https://twiggy-genie-api-612y.onrender.com/api/eval/token. No migration or database reset. Existing test checkpoint retained.
+- December 27: Render health and Vercel HTTPS 200; official SDK eight-tool initialization and empty cart, eval 201, invalid/missing auth 401. Signup 201, login 200, logout 204, saved Mumbai profile and budget, Gemini SSE search/menu, quantity sync and preview verified. Admin API 401/403. December 28 follow-up: refreshed health and customer access, fresh synthetic account, 22800-paise preview, explicit checkout, PLACED -> CANCELLED and cart cleared. No admin role was granted. Inspector not installed. Portal acceptance and walkthrough not confirmed.
 - Prepared the three-line submission description and [20-minute walkthrough](WALKTHROUGH.md). The public repository opens without GitHub authentication. Hosting and portal login are separate from GitHub Git credentials.
